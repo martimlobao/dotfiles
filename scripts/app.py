@@ -1006,23 +1006,35 @@ class BrewCaskSourceService(BrewSourceService):
     list_flag = "--cask"
 
     def pre_install_check(self, app: str) -> OperationResult | None:
+        casks: list[dict[str, JSON]] = self._cask_info(app)
+        # Homebrew on Linux only refuses a macOS-only cask
+        # while installing it, so skip those here, like
+        # macOS-only formulae.
+        if platform.system() != "Darwin" and any(
+            isinstance(depends_on := cask.get("depends_on"), dict) and "macos" in depends_on
+            for cask in casks
+        ):
+            return OperationResult.skipped_result(f"Skipping {app} (macOS only)")
         # Apps installed some other way (by hand, or by an MDM on a work
         # Mac) make `brew install` fail, and overwriting them isn't ours to
         # do, so leave them be.
-        for path in self._app_paths(app):
+        for path in self._app_paths(casks):
             if path.exists():
                 return OperationResult.skipped_result(
                     f"{app!r} is already installed outside Homebrew ({path}), skipping."
                 )
         return None
 
-    def _app_paths(self, app: str) -> list[Path]:
+    def _cask_info(self, app: str) -> list[dict[str, JSON]]:
         brew: str = self._brew()
         result = self.runner.run([brew, "info", "--json=v2", "--cask", app], check=False)
         if result.returncode != 0:
             # Let the install itself report why the cask can't be found.
             return []
-        casks: list[dict[str, JSON]] = json.loads(result.stdout).get("casks", [])
+        return json.loads(result.stdout).get("casks", [])
+
+    @staticmethod
+    def _app_paths(casks: list[dict[str, JSON]]) -> list[Path]:
         paths: list[Path] = []
         for cask in casks:
             artifacts: JSON = cask.get("artifacts")
