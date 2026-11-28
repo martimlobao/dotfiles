@@ -7,6 +7,8 @@ root=$(realpath "${DOTPATH:-$(dirname "$(realpath "$0")")/../}")
 
 # Source the bash_traceback.sh file
 source "${root}/bash_traceback.sh"
+# Every secret is piped from op or gh to the host, so a failed read must fail the pipeline.
+set -o pipefail
 
 ###############################################################################
 # Set up a machine reached over SSH to work unattended                        #
@@ -24,7 +26,7 @@ if [[ -z ${host} ]] || [[ ${host} == -* ]]; then
 	exit 1
 fi
 vault="Dev"
-key_item="${host} GitHub SSH Key"
+key_item="${host} Agent SSH Key"
 token_item="${host} 1Password Service Account"
 
 if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "${host}" true; then
@@ -56,8 +58,9 @@ fi
 public_key=$(op read "op://Private/${key_item}/public key")
 public_key_body=$(awk '{print $1, $2}' <<<"${public_key}")
 
-# gh's login doesn't include the scopes for managing keys unless asked for them.
-if ! gh api user/keys >/dev/null 2>&1 || ! gh api user/ssh_signing_keys >/dev/null 2>&1; then
+# gh's login doesn't include the scopes for adding keys unless asked for them.
+scopes=$(gh api --include user | awk 'tolower($1) == "x-oauth-scopes:" {$1 = ""; print}')
+if [[ ${scopes} != *admin:public_key* ]] || [[ ${scopes} != *admin:ssh_signing_key* ]]; then
 	gh auth refresh --hostname github.com --scopes admin:public_key,admin:ssh_signing_key
 fi
 for type in authentication signing; do
@@ -70,33 +73,37 @@ for type in authentication signing; do
 	fi
 done
 
-# The default key name, so ssh offers it to GitHub without any ssh config. Refuses to replace a
-# different key that's already there.
+# Where coding agents' git config (.gitconfig.agent) expects their key, so agent sessions and your
+# own shells use the same one. Refuses to replace a different key that's already there.
 op read "op://Private/${key_item}/private key?ssh-format=openssh" | remote sh -c '
 	set -e
 	umask 077
-	mkdir -p ~/.ssh
-	if [ -e ~/.ssh/id_ed25519 ]; then
-		existing=$(ssh-keygen -y -f ~/.ssh/id_ed25519 | cut -d " " -f 1,2)
+	mkdir -p ~/.config/git
+	key=~/.config/git/agent_ed25519
+	if [ -e "${key}" ]; then
+		existing=$(ssh-keygen -y -f "${key}" | cut -d " " -f 1,2)
 		if [ "${existing}" != "$1" ]; then
-			echo "~/.ssh/id_ed25519 already holds a different key; move it away and rerun." >&2
+			echo "${key} already holds a different key; move it away and rerun." >&2
 			exit 1
 		fi
 	fi
-	tmp=$(mktemp ~/.ssh/.id_ed25519.XXXXXX)
+	tmp=$(mktemp "${key}.XXXXXX")
 	cat >"${tmp}"
-	mv "${tmp}" ~/.ssh/id_ed25519
-	printf "%s\n" "$2" >~/.ssh/id_ed25519.pub
+	mv "${tmp}" "${key}"
+	printf "%s\n" "$2" >"${key}.pub"
 ' sh "${public_key_body}" "${public_key}"
 
 # Trust GitHub's host keys up front, since an agent can't answer ssh's first-connection prompt.
-# They come from GitHub's API over HTTPS, not from an unauthenticated ssh-keyscan.
+# They come from GitHub's API over HTTPS, not from an unauthenticated ssh-keyscan, and replace any
+# older ones so a retired key stops being trusted.
 gh api meta --jq '.ssh_keys[] | "github.com " + .' | remote sh -c '
 	set -e
+	umask 077
+	mkdir -p ~/.ssh
 	touch ~/.ssh/known_hosts
-	while read -r line; do
-		grep -qxF "${line}" ~/.ssh/known_hosts || printf "%s\n" "${line}" >>~/.ssh/known_hosts
-	done
+	# Also removes hashed entries, which Debian writes by default.
+	ssh-keygen -R github.com -f ~/.ssh/known_hosts >/dev/null 2>&1 || true
+	cat >>~/.ssh/known_hosts
 '
 echo -e "✅ \033[1;32m${host} can push to GitHub with its own key.\033[0m"
 
@@ -104,14 +111,16 @@ echo -e "✅ \033[1;32m${host} can push to GitHub with its own key.\033[0m"
 # Git identity                                                                #
 ###############################################################################
 echo -e "\n👤 \033[1;35mSetting ${host}'s git identity...\033[0m"
-# ~/.gitconfig.private is included last in ~/.gitconfig, so these win. Commits are signed with the
-# host's key through git's own ssh-keygen, since 1Password's op-ssh-sign only exists on macOS.
+# ~/.gitconfig.private is included last in ~/.gitconfig, so these win. Like agent sessions, your own
+# shells sign and push with the host's key through git's own ssh-keygen, since 1Password's
+# op-ssh-sign only exists on macOS.
 for setting in \
 	"user.name=$(op read "op://Private/GitHub/name")" \
 	"user.email=$(op read "op://Private/GitHub/email")" \
 	"github.user=$(op read "op://Private/GitHub/username")" \
-	"user.signingKey=~/.ssh/id_ed25519" \
-	"gpg.ssh.program=ssh-keygen"; do
+	"user.signingKey=~/.config/git/agent_ed25519" \
+	"gpg.ssh.program=ssh-keygen" \
+	"core.sshCommand=ssh -i ~/.config/git/agent_ed25519 -o IdentitiesOnly=yes"; do
 	remote git config --file .gitconfig.private "${setting%%=*}" "${setting#*=}"
 done
 echo -e "✅ \033[1;32m${host} commits as you, signed with its key.\033[0m"
@@ -127,12 +136,17 @@ fi
 # 1Password only shows a service account's token once, so it's kept in Private for reruns.
 if ! token=$(op read "op://Private/${token_item}/credential" 2>/dev/null); then
 	token=$(op service-account create "${host}" --vault "${vault}:read_items" --raw)
-	# Piped as a template, so the token never appears in a process listing.
-	jq -n --arg title "${token_item}" --arg token "${token}" '{
+	# Passed through the environment and piped as a template, so the token never appears in a
+	# process listing.
+	if ! TOKEN="${token}" jq -n --arg title "${token_item}" '{
 		title: $title,
 		category: "API_CREDENTIAL",
-		fields: [{id: "credential", type: "CONCEALED", label: "credential", value: $token}]
-	}' | op item create --vault Private - >/dev/null
+		fields: [{id: "credential", type: "CONCEALED", label: "credential", value: env.TOKEN}]
+	}' | op item create --vault Private - >/dev/null; then
+		echo -e "❌ \033[1;31mCouldn't save the token. Delete the '${host}' service account in" \
+			"1Password (Developer > Service Accounts), since its token is lost, and rerun.\033[0m" >&2
+		exit 1
+	fi
 	echo -e "✨ \033[1;32mCreated a read-only service account for ${host} on ${vault}.\033[0m"
 fi
 
@@ -142,14 +156,20 @@ printf '%s\n' "${token}" | remote sh -c '
 	set -e
 	umask 077
 	mkdir -p ~/.config/op ~/.t3
-	cat >~/.config/op/service-account-token
+	# New files replace the old ones, so they get umask 077 even if the old ones were readable.
+	token=$(cat)
+	printf "%s\n" "${token}" >~/.config/op/service-account-token.tmp
+	mv ~/.config/op/service-account-token.tmp ~/.config/op/service-account-token
 	touch ~/.t3/service.env
 	{
 		grep -v "^OP_SERVICE_ACCOUNT_TOKEN=" ~/.t3/service.env || true
-		printf "OP_SERVICE_ACCOUNT_TOKEN=%s\n" "$(cat ~/.config/op/service-account-token)"
+		printf "OP_SERVICE_ACCOUNT_TOKEN=%s\n" "${token}"
 	} >~/.t3/service.env.tmp
 	mv ~/.t3/service.env.tmp ~/.t3/service.env
-	systemctl --user try-restart t3code.service 2>/dev/null || true
+	# The running service only reads service.env when it starts.
+	if systemctl --user cat t3code.service >/dev/null 2>&1; then
+		systemctl --user try-restart t3code.service
+	fi
 '
 echo -e "✅ \033[1;32m${host} can read the ${vault} vault.\033[0m"
 

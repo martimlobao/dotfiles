@@ -61,7 +61,7 @@ Linux runs the same command, and only needs `curl` and a user with `sudo` (Raspb
 both). Use the 64-bit OS, since Homebrew doesn't support 32-bit ARM. Compared to macOS, Linux:
 
 - installs `git` and Homebrew's prerequisites with `apt` first
-- only installs the command-line groups of [`apps.toml`](apps.toml) (`system-binaries`,
+- only installs the command-line groups of [`apps.toml`](apps.toml) (`core`, `system-binaries`,
   `shell-tools`, `languages`, `cli-tools`, `linters` and `agents`), skipping the Mac App Store and
   anything macOS-only or too heavy to build on a small machine. To install an app on Linux too,
   move its line into one of these groups
@@ -78,7 +78,7 @@ remote-setup hydrogen
 It reads everything from 1Password on the Mac and sends it over SSH, so it works on any machine you
 reach over SSH, and rerunning it after a reinstall restores the same key and token. The host gets:
 
-- its own SSH key (`<host> GitHub SSH Key` in your Private vault), which GitHub accepts for pushing
+- its own SSH key (`<host> Agent SSH Key` in your Private vault), which GitHub accepts for pushing
   and for signed commits, so you can revoke one machine without touching the others
 - your git identity in `~/.gitconfig.private`
 - the token of a read-only [1Password service account](#secrets-for-repos) on the `Dev` vault (kept
