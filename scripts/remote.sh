@@ -18,6 +18,7 @@ set -o pipefail
 # - its own SSH key, kept in 1Password, which GitHub accepts for pushing and for signed commits
 # - a token for a read-only 1Password service account on the Dev vault, so `op run` works there
 # - the git identity from 1Password
+# - a GitHub CLI login, from one token shared by every host
 # Rerunning is safe, and after reinstalling a host it gets the same key and token back.
 
 host=${1-}
@@ -172,5 +173,41 @@ printf '%s\n' "${token}" | remote sh -c '
 	fi
 '
 echo -e "✅ \033[1;32m${host} can read the ${vault} vault.\033[0m"
+
+###############################################################################
+# GitHub CLI                                                                  #
+###############################################################################
+echo -e "\n🐙 \033[1;35mSigning ${host} in to the GitHub CLI...\033[0m"
+# git pushes with the host's SSH key, but gh (pull requests, issues) needs a token, and GitHub has
+# no API to create one. So one classic token, made once by hand, is shared by every host. It stays
+# in Private, since the Mac sends it like everything else.
+gh_item="GitHub Agent Token"
+if ! gh_token=$(op read "op://Private/${gh_item}/credential" 2>/dev/null); then
+	# gh's minimum scopes, plus workflow so agents can push changes to GitHub Actions.
+	url="https://github.com/settings/tokens/new?scopes=repo,read:org,gist,workflow"
+	url+="&description=Agents%20on%20remote%20hosts"
+	echo -e "🔗 \033[1;33mCreate a token in the page that just opened (pick an expiration), then" \
+		"paste it here.\033[0m"
+	open "${url}"
+	read -rsp "🔑 Token: " gh_token
+	echo
+	if ! TOKEN="${gh_token}" jq -n --arg title "${gh_item}" '{
+		title: $title,
+		category: "API_CREDENTIAL",
+		fields: [{id: "credential", type: "CONCEALED", label: "credential", value: env.TOKEN}]
+	}' | op item create --vault Private - >/dev/null; then
+		echo -e "❌ \033[1;31mCouldn't save the token to 1Password.\033[0m" >&2
+		exit 1
+	fi
+	echo -e "✨ \033[1;32mSaved '${gh_item}' in 1Password.\033[0m"
+fi
+# A non-interactive ssh shell skips .zprofile, so Homebrew isn't on its PATH yet. Without a
+# keyring, gh keeps the token in ~/.config/gh/hosts.yml, readable only by the user.
+printf '%s\n' "${gh_token}" | remote sh -c '
+	set -e
+	PATH="/home/linuxbrew/.linuxbrew/bin:/opt/homebrew/bin:${PATH}"
+	gh auth login --hostname github.com --git-protocol ssh --with-token
+'
+echo -e "✅ \033[1;32m${host} can use the GitHub CLI.\033[0m"
 
 echo -e "\n✅ \033[1;32m${host} is set up.\033[0m"

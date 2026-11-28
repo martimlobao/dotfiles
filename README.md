@@ -81,6 +81,8 @@ reach over SSH, and rerunning it after a reinstall restores the same key and tok
 - its own SSH key (`<host> Agent SSH Key` in your Private vault), which GitHub accepts for pushing
   and for signed commits, so you can revoke one machine without touching the others
 - your git identity in `~/.gitconfig.private`
+- a GitHub CLI login for pull requests, from one classic token (`GitHub Agent Token`) shared by
+  every host. GitHub has no API to create tokens, so the first run opens the page to make one
 - the token of a read-only [1Password service account](#secrets-for-repos) on the `Dev` vault (kept
   as `<host> 1Password Service Account`), for its shells and the T3 Code service
 
