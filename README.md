@@ -61,23 +61,30 @@ Linux runs the same command, and only needs `curl` and a user with `sudo` (Raspb
 both). Use the 64-bit OS, since Homebrew doesn't support 32-bit ARM. Compared to macOS, Linux:
 
 - installs `git` and Homebrew's prerequisites with `apt` first
-- only installs the command-line groups of [`apps.toml`](apps.toml) (`system-binaries`,
+- only installs the command-line groups of [`apps.toml`](apps.toml) (`core`, `system-binaries`,
   `shell-tools`, `languages`, `cli-tools`, `linters` and `agents`), skipping the Mac App Store and
   anything macOS-only or too heavy to build on a small machine. To install an app on Linux too,
   move its line into one of these groups
 - generates the `en_US.UTF-8` locale, which macOS's ssh client asks for
 - skips the macOS settings, Dock, wallpapers, and 1Password setup in `local.sh`
 
-Without 1Password, git doesn't know who you are, and agents running on the Pi can't reach the
-1Password SSH agent to sign commits. Give the Pi its own signing key, and add the `.pub` file's
-contents to GitHub as a signing key:
+A headless machine can't unlock 1Password, so set it up from your Mac instead, using the host name
+from your `~/.ssh/config`:
 
 ```bash
-ssh-keygen -t ed25519 -C "$(hostname)" -N "" -f ~/.ssh/id_ed25519_signing
+remote-setup hydrogen
 ```
 
-Then add your `[user]` `name`, `email`, and `signingKey = ~/.ssh/id_ed25519_signing` to
-`~/.gitconfig.private` on the Pi.
+It reads everything from 1Password on the Mac and sends it over SSH, so it works on any machine you
+reach over SSH, and rerunning it after a reinstall restores the same key and token. The host gets:
+
+- its own SSH key (`<host> Agent SSH Key` in your Private vault), which GitHub accepts for pushing
+  and for signed commits, so you can revoke one machine without touching the others
+- your git identity in `~/.gitconfig.private`
+- a GitHub CLI login for pull requests, from one classic token (`GitHub Agent Token`) shared by
+  every host. GitHub has no API to create tokens, so the first run opens the page to make one
+- the token of a read-only [1Password service account](#secrets-for-repos) on the `Dev` vault (kept
+  as `<host> 1Password Service Account`), for its shells and the T3 Code service
 
 To drive the Pi's agents from [T3 Code](https://t3.codes), install its server, which Homebrew
 doesn't package for headless Linux, then sign in to the agents (`claude auth login`,
@@ -88,6 +95,20 @@ curl -fsSL https://t3.codes/install.sh | sh
 sudo loginctl enable-linger "$(id -un)"
 t3 up --lan
 ```
+
+### Secrets for repos
+
+Repos keep their secrets in the `Dev` vault and commit a `.env.op` file of references instead of a
+`.env`:
+
+```dotenv
+CLOUDFLARE_API_TOKEN=op://Dev/myrepo cloudflare/credential
+```
+
+Run anything that needs them through `op run --env-file=.env.op -- <command>`. On the Mac `op`
+unlocks with Touch ID, and on hosts set up with `remote-setup` it uses their service account, so
+the same command works everywhere, including in fresh worktrees. Agents on those hosts can read
+anything in `Dev`, so keep personal or high-stakes credentials in Private.
 
 ### 1Password Requirements
 

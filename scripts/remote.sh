@@ -1,0 +1,213 @@
+#!/usr/bin/env bash
+# The single-quoted sh -c scripts run on the host, so their variables expand there.
+# shellcheck disable=SC2016
+
+# Root is $DOTPATH if it exists, otherwise the parent directory of this script
+root=$(realpath "${DOTPATH:-$(dirname "$(realpath "$0")")/../}")
+
+# Source the bash_traceback.sh file
+source "${root}/bash_traceback.sh"
+# Every secret is piped from op or gh to the host, so a failed read must fail the pipeline.
+set -o pipefail
+
+###############################################################################
+# Set up a machine reached over SSH to work unattended                        #
+###############################################################################
+# Run from the Mac. A headless host can't unlock 1Password, so the Mac reads each secret and sends
+# it over SSH. The host gets:
+# - its own SSH key, kept in 1Password, which GitHub accepts for pushing and for signed commits
+# - a token for a read-only 1Password service account on the Dev vault, so `op run` works there
+# - the git identity from 1Password
+# - a GitHub CLI login, from one token shared by every host
+# Rerunning is safe, and after reinstalling a host it gets the same key and token back.
+
+host=${1-}
+if [[ -z ${host} ]] || [[ ${host} == -* ]]; then
+	echo "Usage: remote-setup <ssh-host>" >&2
+	exit 1
+fi
+vault="Dev"
+key_item="${host} Agent SSH Key"
+token_item="${host} 1Password Service Account"
+
+if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "${host}" true; then
+	echo -e "❌ \033[1;31mCan't reach ${host} over SSH. Is 1Password unlocked?\033[0m" >&2
+	exit 1
+fi
+eval "$(op signin --account my.1password.com)"
+
+# Runs a command on the host. Arguments are quoted here, so values with spaces survive the remote
+# shell.
+remote() {
+	local command
+	printf -v command '%q ' "$@"
+	# shellcheck disable=SC2029 # Expanding here is the point: command is already quoted.
+	ssh "${host}" "${command}"
+}
+
+###############################################################################
+# SSH key for GitHub                                                          #
+###############################################################################
+echo -e "\n🔑 \033[1;35mSetting up ${host}'s GitHub SSH key...\033[0m"
+# The key lives in Private, not Dev: only the Mac needs to read it, and agents on other hosts can
+# read everything in Dev.
+if ! op item get "${key_item}" --vault Private >/dev/null 2>&1; then
+	op item create --category "SSH Key" --vault Private --title "${key_item}" \
+		--ssh-generate-key ed25519 >/dev/null
+	echo -e "✨ \033[1;32mCreated '${key_item}' in 1Password.\033[0m"
+fi
+public_key=$(op read "op://Private/${key_item}/public key")
+public_key_body=$(awk '{print $1, $2}' <<<"${public_key}")
+
+# gh's login doesn't include the scopes for adding keys unless asked for them.
+scopes=$(gh api --include user | awk 'tolower($1) == "x-oauth-scopes:" {$1 = ""; print}')
+if [[ ${scopes} != *admin:public_key* ]] || [[ ${scopes} != *admin:ssh_signing_key* ]]; then
+	gh auth refresh --hostname github.com --scopes admin:public_key,admin:ssh_signing_key
+fi
+for type in authentication signing; do
+	endpoint="user/keys"
+	[[ ${type} == "signing" ]] && endpoint="user/ssh_signing_keys"
+	if gh api --paginate "${endpoint}" --jq '.[].key' | grep -qxF "${public_key_body}"; then
+		echo -e "✅ \033[1;32mGitHub already has the key for ${type}.\033[0m"
+	else
+		printf '%s\n' "${public_key}" | gh ssh-key add - --title "${host}" --type "${type}"
+	fi
+done
+
+# Where coding agents' git config (.gitconfig.agent) expects their key, so agent sessions and your
+# own shells use the same one. Refuses to replace a different key that's already there.
+op read "op://Private/${key_item}/private key?ssh-format=openssh" | remote sh -c '
+	set -e
+	umask 077
+	mkdir -p ~/.config/git
+	key=~/.config/git/agent_ed25519
+	if [ -e "${key}" ]; then
+		existing=$(ssh-keygen -y -f "${key}" | cut -d " " -f 1,2)
+		if [ "${existing}" != "$1" ]; then
+			echo "${key} already holds a different key; move it away and rerun." >&2
+			exit 1
+		fi
+	fi
+	tmp=$(mktemp "${key}.XXXXXX")
+	cat >"${tmp}"
+	mv "${tmp}" "${key}"
+	printf "%s\n" "$2" >"${key}.pub"
+' sh "${public_key_body}" "${public_key}"
+
+# Trust GitHub's host keys up front, since an agent can't answer ssh's first-connection prompt.
+# They come from GitHub's API over HTTPS, not from an unauthenticated ssh-keyscan, and replace any
+# older ones so a retired key stops being trusted.
+gh api meta --jq '.ssh_keys[] | "github.com " + .' | remote sh -c '
+	set -e
+	umask 077
+	mkdir -p ~/.ssh
+	touch ~/.ssh/known_hosts
+	# Also removes hashed entries, which Debian writes by default.
+	ssh-keygen -R github.com -f ~/.ssh/known_hosts >/dev/null 2>&1 || true
+	cat >>~/.ssh/known_hosts
+'
+echo -e "✅ \033[1;32m${host} can push to GitHub with its own key.\033[0m"
+
+###############################################################################
+# Git identity                                                                #
+###############################################################################
+echo -e "\n👤 \033[1;35mSetting ${host}'s git identity...\033[0m"
+# ~/.gitconfig.private is included last in ~/.gitconfig, so these win. Like agent sessions, your own
+# shells sign and push with the host's key through git's own ssh-keygen, since 1Password's
+# op-ssh-sign only exists on macOS.
+for setting in \
+	"user.name=$(op read "op://Private/GitHub/name")" \
+	"user.email=$(op read "op://Private/GitHub/email")" \
+	"github.user=$(op read "op://Private/GitHub/username")" \
+	"user.signingKey=~/.config/git/agent_ed25519" \
+	"gpg.ssh.program=ssh-keygen" \
+	"core.sshCommand=ssh -i ~/.config/git/agent_ed25519 -o IdentitiesOnly=yes"; do
+	remote git config --file .gitconfig.private "${setting%%=*}" "${setting#*=}"
+done
+echo -e "✅ \033[1;32m${host} commits as you, signed with its key.\033[0m"
+
+###############################################################################
+# 1Password service account                                                   #
+###############################################################################
+echo -e "\n🔐 \033[1;35mSetting up ${host}'s 1Password service account...\033[0m"
+if ! op vault get "${vault}" >/dev/null 2>&1; then
+	op vault create "${vault}" >/dev/null
+	echo -e "✨ \033[1;32mCreated the ${vault} vault in 1Password.\033[0m"
+fi
+# 1Password only shows a service account's token once, so it's kept in Private for reruns.
+if ! token=$(op read "op://Private/${token_item}/credential" 2>/dev/null); then
+	token=$(op service-account create "${host}" --vault "${vault}:read_items" --raw)
+	# Passed through the environment and piped as a template, so the token never appears in a
+	# process listing.
+	if ! TOKEN="${token}" jq -n --arg title "${token_item}" '{
+		title: $title,
+		category: "API_CREDENTIAL",
+		fields: [{id: "credential", type: "CONCEALED", label: "credential", value: env.TOKEN}]
+	}' | op item create --vault Private - >/dev/null; then
+		echo -e "❌ \033[1;31mCouldn't save the token. Delete the '${host}' service account in" \
+			"1Password (Developer > Service Accounts), since its token is lost, and rerun.\033[0m" >&2
+		exit 1
+	fi
+	echo -e "✨ \033[1;32mCreated a read-only service account for ${host} on ${vault}.\033[0m"
+fi
+
+# Shells read the token from ~/.config/op (see .exports), and the T3 Code service from its
+# service.env, whose values are literal.
+printf '%s\n' "${token}" | remote sh -c '
+	set -e
+	umask 077
+	mkdir -p ~/.config/op ~/.t3
+	# New files replace the old ones, so they get umask 077 even if the old ones were readable.
+	token=$(cat)
+	printf "%s\n" "${token}" >~/.config/op/service-account-token.tmp
+	mv ~/.config/op/service-account-token.tmp ~/.config/op/service-account-token
+	touch ~/.t3/service.env
+	{
+		grep -v "^OP_SERVICE_ACCOUNT_TOKEN=" ~/.t3/service.env || true
+		printf "OP_SERVICE_ACCOUNT_TOKEN=%s\n" "${token}"
+	} >~/.t3/service.env.tmp
+	mv ~/.t3/service.env.tmp ~/.t3/service.env
+	# The running service only reads service.env when it starts.
+	if systemctl --user cat t3code.service >/dev/null 2>&1; then
+		systemctl --user try-restart t3code.service
+	fi
+'
+echo -e "✅ \033[1;32m${host} can read the ${vault} vault.\033[0m"
+
+###############################################################################
+# GitHub CLI                                                                  #
+###############################################################################
+echo -e "\n🐙 \033[1;35mSigning ${host} in to the GitHub CLI...\033[0m"
+# git pushes with the host's SSH key, but gh (pull requests, issues) needs a token, and GitHub has
+# no API to create one. So one classic token, made once by hand, is shared by every host. It stays
+# in Private, since the Mac sends it like everything else.
+gh_item="GitHub Agent Token"
+if ! gh_token=$(op read "op://Private/${gh_item}/credential" 2>/dev/null); then
+	# gh's minimum scopes, plus workflow so agents can push changes to GitHub Actions.
+	url="https://github.com/settings/tokens/new?scopes=repo,read:org,gist,workflow"
+	url+="&description=Agents%20on%20remote%20hosts"
+	echo -e "🔗 \033[1;33mCreate a token in the page that just opened (pick an expiration), then" \
+		"paste it here.\033[0m"
+	open "${url}"
+	read -rsp "🔑 Token: " gh_token
+	echo
+	if ! TOKEN="${gh_token}" jq -n --arg title "${gh_item}" '{
+		title: $title,
+		category: "API_CREDENTIAL",
+		fields: [{id: "credential", type: "CONCEALED", label: "credential", value: env.TOKEN}]
+	}' | op item create --vault Private - >/dev/null; then
+		echo -e "❌ \033[1;31mCouldn't save the token to 1Password.\033[0m" >&2
+		exit 1
+	fi
+	echo -e "✨ \033[1;32mSaved '${gh_item}' in 1Password.\033[0m"
+fi
+# A non-interactive ssh shell skips .zprofile, so Homebrew isn't on its PATH yet. Without a
+# keyring, gh keeps the token in ~/.config/gh/hosts.yml, readable only by the user.
+printf '%s\n' "${gh_token}" | remote sh -c '
+	set -e
+	PATH="/home/linuxbrew/.linuxbrew/bin:/opt/homebrew/bin:${PATH}"
+	gh auth login --hostname github.com --git-protocol ssh --with-token
+'
+echo -e "✅ \033[1;32m${host} can use the GitHub CLI.\033[0m"
+
+echo -e "\n✅ \033[1;32m${host} is set up.\033[0m"
