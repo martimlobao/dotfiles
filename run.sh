@@ -128,8 +128,8 @@ if [[ ${os} == "Linux" ]]; then
 		echo -e "🔏 \033[1;32mGit now signs commits with ssh-keygen.\033[0m"
 	fi
 	if [[ -z $(git config --file "${HOME}/.gitconfig.private" user.signingKey || true) ]]; then
-		echo -e "💡 \033[1;33mAdd [user] name, email and signingKey to ~/.gitconfig.private to commit" \
-			"from this machine.\033[0m"
+		echo -e "💡 \033[1;33mRun 'remote-setup <this host>' from your Mac to commit from this" \
+			"machine.\033[0m"
 	fi
 fi
 

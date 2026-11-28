@@ -1,6 +1,5 @@
 [core]
 1password = "cask"  # Password manager that keeps all passwords secure behind one password
-1password-cli = "cask"  # Command-line interface for 1Password [command: op]
 mas = "formula"  # Mac App Store command-line interface
 uv = "formula"  # Extremely fast Python package installer and resolver, written in Rust
 
@@ -107,6 +106,7 @@ wispr-flow = "cask"  # Voice-to-text dictation with AI-powered auto-editing
 yubico-authenticator = "cask"  # Application for generating TOTP and HOTP codes
 
 [cli-tools]
+1password-cli = "cask"  # Command-line interface for 1Password [command: op]
 ack = "formula"  # Search tool like grep, but optimized for programmers
 bat = "formula"  # Clone of cat(1) with syntax highlighting and Git integration
 domain-check = "formula"  # CLI tool for checking domain availability using RDAP and WHOIS protocols
