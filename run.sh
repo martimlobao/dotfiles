@@ -174,10 +174,6 @@ if [[ ${os} == "Linux" ]]; then
 		t3 up --lan --no-connect
 	fi
 
-	# Commits and pushes need the host's key, which only the Mac can hand over from 1Password.
-	if [[ ! -f "${HOME}/.config/git/agent_ed25519" ]]; then
-		echo -e "💡 \033[1;33mRun 'bootstrap <this host>' from your Mac to commit from this machine.\033[0m"
-	fi
 	echo
 	echo -e "✅ \033[1;32mLinux setup complete (skipping macOS-only steps).\033[0m"
 	exit 0
