@@ -243,10 +243,14 @@ else
 	echo -e "✨ \033[1;32mSaved '${gh_item}' in 1Password.\033[0m"
 fi
 # A non-interactive ssh shell skips .zprofile, so Homebrew isn't on its PATH yet. Without a
-# keyring, gh keeps the token in ~/.config/gh/hosts.yml, readable only by the user.
+# keyring, gh keeps the token in ~/.config/gh/hosts.yml, readable only by the user. Older setups
+# symlinked that file into the repo, so gh would write the token there; replace such a link first.
 printf '%s\n' "${gh_token}" | remote sh -c '
 	set -e
 	PATH="/home/linuxbrew/.linuxbrew/bin:/opt/homebrew/bin:${PATH}"
+	if [ -L ~/.config/gh/hosts.yml ]; then
+		rm ~/.config/gh/hosts.yml
+	fi
 	gh auth login --hostname github.com --git-protocol ssh --with-token
 '
 echo -e "✅ \033[1;32m${host} can use the GitHub CLI.\033[0m"
