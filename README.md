@@ -66,17 +66,20 @@ both). Use the 64-bit OS, since Homebrew doesn't support 32-bit ARM. Compared to
   anything macOS-only or too heavy to build on a small machine. To install an app on Linux too,
   move its line into one of these groups
 - generates the `en_US.UTF-8` locale, which macOS's ssh client asks for
+- installs the [T3 Code](https://t3.codes) server as a background service, so you can drive the
+  host's agents from T3 Code on your other devices
 - skips the macOS settings, Dock, wallpapers, and 1Password setup in `local.sh`
 
-A headless machine can't unlock 1Password, so set it up from your Mac instead, using the host name
-from your `~/.ssh/config`:
+A headless machine can't unlock 1Password, so bootstrap it from your Mac instead, using the host
+name from your `~/.ssh/config` (add `-b <branch>` to test a branch):
 
 ```bash
-remote-setup hydrogen
+bootstrap hydrogen
 ```
 
-It reads everything from 1Password on the Mac and sends it over SSH, so it works on any machine you
-reach over SSH, and rerunning it after a reinstall restores the same key and token. The host gets:
+It runs the same bootstrap on the host over SSH, then reads the host's credentials from 1Password
+on the Mac and sends them over, so it works on any machine you reach over SSH, and rerunning it
+after a reinstall restores the same key and token. The host gets:
 
 - its own SSH key (`<host> Agent SSH Key` in your Private vault), which GitHub accepts for pushing
   and for signed commits, so you can revoke one machine without touching the others
@@ -86,15 +89,7 @@ reach over SSH, and rerunning it after a reinstall restores the same key and tok
 - the token of a read-only [1Password service account](#secrets-for-repos) on the `Dev` vault (kept
   as `<host> 1Password Service Account`), for its shells and the T3 Code service
 
-To drive the Pi's agents from [T3 Code](https://t3.codes), install its server, which Homebrew
-doesn't package for headless Linux, then sign in to the agents (`claude auth login`,
-`codex login --device-auth`):
-
-```bash
-curl -fsSL https://t3.codes/install.sh | sh
-sudo loginctl enable-linger "$(id -un)"
-t3 up --lan
-```
+Then sign in to the agents on the host once (`claude auth login`, `codex login --device-auth`).
 
 ### Secrets for repos
 
@@ -106,8 +101,8 @@ CLOUDFLARE_API_TOKEN=op://Dev/myrepo cloudflare/credential
 ```
 
 Run anything that needs them through `op run --env-file=.env.op -- <command>`. On the Mac `op`
-unlocks with Touch ID, and on hosts set up with `remote-setup` it uses their service account, so
-the same command works everywhere, including in fresh worktrees. Agents on those hosts can read
+unlocks with Touch ID, and on hosts set up with `bootstrap <host>` it uses their service account,
+so the same command works everywhere, including in fresh worktrees. Agents on those hosts can read
 anything in `Dev`, so keep personal or high-stakes credentials in Private.
 
 ### 1Password Requirements

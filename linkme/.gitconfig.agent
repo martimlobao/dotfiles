@@ -1,7 +1,8 @@
 # Global git config for coding agents, selected in ~/.zshenv. Agents sign and authenticate with
-# their own passphrase-less key instead of 1Password. local.sh injects the key from the
-# "Agent SSH Key" item in 1Password; register its public key on GitHub for both
-# authentication and signing.
+# their own passphrase-less key instead of 1Password. On the Mac, local.sh injects the key from
+# the "Agent SSH Key" item in 1Password (register its public key on GitHub for both authentication
+# and signing). On a host set up with `bootstrap <host>`, the Mac sends that host's own key, adds it
+# to GitHub, and copies these settings into the host's ~/.gitconfig.private.
 [include]
 	path = ~/.gitconfig
 

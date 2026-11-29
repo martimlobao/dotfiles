@@ -11,30 +11,39 @@ source "${root}/bash_traceback.sh"
 set -o pipefail
 
 ###############################################################################
-# Set up a machine reached over SSH to work unattended                        #
+# Bootstrap a machine reached over SSH                                        #
 ###############################################################################
-# Run from the Mac. A headless host can't unlock 1Password, so the Mac reads each secret and sends
-# it over SSH. The host gets:
-# - its own SSH key, kept in 1Password, which GitHub accepts for pushing and for signed commits
-# - a token for a read-only 1Password service account on the Dev vault, so `op run` works there
+# Run from the Mac as `bootstrap <host> [-b branch]`. It runs the normal bootstrap on the host, then
+# hands over what a headless host can't get itself, since it can't unlock 1Password. The Mac reads
+# each secret and sends it over SSH:
+# - the host's own SSH key, which GitHub accepts for pushing and for signed commits
 # - the git identity from 1Password
+# - a token for a read-only 1Password service account on the Dev vault, so `op run` works there
 # - a GitHub CLI login, from one token shared by every host
 # Rerunning is safe, and after reinstalling a host it gets the same key and token back.
 
 host=${1-}
 if [[ -z ${host} ]] || [[ ${host} == -* ]]; then
-	echo "Usage: remote-setup <ssh-host>" >&2
+	echo "Usage: bootstrap <ssh-host> [-b branch]" >&2
 	exit 1
 fi
+shift
+branch="main"
+while getopts b: flag; do
+	case "${flag}" in
+	b) branch=${OPTARG} ;;
+	*) exit 1 ;;
+	esac
+done
 vault="Dev"
 key_item="${host} Agent SSH Key"
 token_item="${host} 1Password Service Account"
+gh_item="GitHub Agent Token"
 
 if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "${host}" true; then
 	echo -e "❌ \033[1;31mCan't reach ${host} over SSH. Is 1Password unlocked?\033[0m" >&2
 	exit 1
 fi
-eval "$(op signin --account my.1password.com)"
 
 # Runs a command on the host. Arguments are quoted here, so values with spaces survive the remote
 # shell.
@@ -45,13 +54,49 @@ remote() {
 	ssh "${host}" "${command}"
 }
 
+# Whether a 1Password item or vault exists (e.g. `op_exists item get X --vault Private`). Any error
+# other than "not found" stops the run, so a network blip can't pass for a missing item and create
+# a duplicate.
+op_exists() {
+	local error
+	if error=$(op "$@" 2>&1 >/dev/null); then
+		return 0
+	fi
+	if [[ ${error} == *"isn't a"* ]]; then
+		return 1
+	fi
+	echo "${error}" >&2
+	exit 1
+}
+
+# Saves a token in Private. It's passed through the environment and piped as a template, so it never
+# appears in a process listing.
+save_token() {
+	TOKEN="$2" jq -n --arg title "$1" '{
+		title: $title,
+		category: "API_CREDENTIAL",
+		fields: [{id: "credential", type: "CONCEALED", label: "credential", value: env.TOKEN}]
+	}' | op item create --vault Private - >/dev/null
+}
+
+###############################################################################
+# Bootstrap                                                                   #
+###############################################################################
+echo -e "\n🥾 \033[1;35mBootstrapping ${host} from the ${branch} branch...\033[0m"
+# -t and bash <(...) keep the terminal, so setup's prompts still work; curl | bash would feed them
+# the script. No -y, since that would uninstall anything not in apps.toml.
+# shellcheck disable=SC2029 # The branch is expanded here on purpose.
+ssh -t "${host}" "bash <(curl -fsSL https://raw.githubusercontent.com/martimlobao/dotfiles/main/bootstrap.sh) -b ${branch@Q}"
+
+eval "$(op signin --account my.1password.com)"
+
 ###############################################################################
 # SSH key for GitHub                                                          #
 ###############################################################################
 echo -e "\n🔑 \033[1;35mSetting up ${host}'s GitHub SSH key...\033[0m"
 # The key lives in Private, not Dev: only the Mac needs to read it, and agents on other hosts can
 # read everything in Dev.
-if ! op item get "${key_item}" --vault Private >/dev/null 2>&1; then
+if ! op_exists item get "${key_item}" --vault Private; then
 	op item create --category "SSH Key" --vault Private --title "${key_item}" \
 		--ssh-generate-key ed25519 >/dev/null
 	echo -e "✨ \033[1;32mCreated '${key_item}' in 1Password.\033[0m"
@@ -74,8 +119,8 @@ for type in authentication signing; do
 	fi
 done
 
-# Where coding agents' git config (.gitconfig.agent) expects their key, so agent sessions and your
-# own shells use the same one. Refuses to replace a different key that's already there.
+# Where .gitconfig.agent expects the key, as on the Mac. Refuses to replace a different key that's
+# already there.
 op read "op://Private/${key_item}/private key?ssh-format=openssh" | remote sh -c '
 	set -e
 	umask 077
@@ -112,38 +157,38 @@ echo -e "✅ \033[1;32m${host} can push to GitHub with its own key.\033[0m"
 # Git identity                                                                #
 ###############################################################################
 echo -e "\n👤 \033[1;35mSetting ${host}'s git identity...\033[0m"
-# ~/.gitconfig.private is included last in ~/.gitconfig, so these win. Like agent sessions, your own
-# shells sign and push with the host's key through git's own ssh-keygen, since 1Password's
-# op-ssh-sign only exists on macOS.
+# ~/.gitconfig.private is included last in ~/.gitconfig, so these win.
 for setting in \
 	"user.name=$(op read "op://Private/GitHub/name")" \
 	"user.email=$(op read "op://Private/GitHub/email")" \
-	"github.user=$(op read "op://Private/GitHub/username")" \
-	"user.signingKey=~/.config/git/agent_ed25519" \
-	"gpg.ssh.program=ssh-keygen" \
-	"core.sshCommand=ssh -i ~/.config/git/agent_ed25519 -o IdentitiesOnly=yes"; do
+	"github.user=$(op read "op://Private/GitHub/username")"; do
 	remote git config --file .gitconfig.private "${setting%%=*}" "${setting#*=}"
 done
+# Agent shells switch to .gitconfig.agent in .zshenv, but the T3 Code service and your own shells
+# don't, and 1Password's op-ssh-sign only exists on macOS. So everything on the host signs and
+# pushes with the same key, using the agents' settings.
+remote sh -c '
+	set -e
+	for key in user.signingKey gpg.ssh.program core.sshCommand; do
+		git config --file ~/.gitconfig.private "${key}" "$(git config --file ~/.gitconfig.agent "${key}")"
+	done
+'
 echo -e "✅ \033[1;32m${host} commits as you, signed with its key.\033[0m"
 
 ###############################################################################
 # 1Password service account                                                   #
 ###############################################################################
 echo -e "\n🔐 \033[1;35mSetting up ${host}'s 1Password service account...\033[0m"
-if ! op vault get "${vault}" >/dev/null 2>&1; then
+if ! op_exists vault get "${vault}"; then
 	op vault create "${vault}" >/dev/null
 	echo -e "✨ \033[1;32mCreated the ${vault} vault in 1Password.\033[0m"
 fi
 # 1Password only shows a service account's token once, so it's kept in Private for reruns.
-if ! token=$(op read "op://Private/${token_item}/credential" 2>/dev/null); then
+if op_exists item get "${token_item}" --vault Private; then
+	token=$(op read "op://Private/${token_item}/credential")
+else
 	token=$(op service-account create "${host}" --vault "${vault}:read_items" --raw)
-	# Passed through the environment and piped as a template, so the token never appears in a
-	# process listing.
-	if ! TOKEN="${token}" jq -n --arg title "${token_item}" '{
-		title: $title,
-		category: "API_CREDENTIAL",
-		fields: [{id: "credential", type: "CONCEALED", label: "credential", value: env.TOKEN}]
-	}' | op item create --vault Private - >/dev/null; then
+	if ! save_token "${token_item}" "${token}"; then
 		echo -e "❌ \033[1;31mCouldn't save the token. Delete the '${host}' service account in" \
 			"1Password (Developer > Service Accounts), since its token is lost, and rerun.\033[0m" >&2
 		exit 1
@@ -157,6 +202,8 @@ printf '%s\n' "${token}" | remote sh -c '
 	set -e
 	umask 077
 	mkdir -p ~/.config/op ~/.t3
+	# op refuses a config folder others can read, and an older one may predate this umask.
+	chmod 700 ~/.config/op
 	# New files replace the old ones, so they get umask 077 even if the old ones were readable.
 	token=$(cat)
 	printf "%s\n" "${token}" >~/.config/op/service-account-token.tmp
@@ -179,10 +226,11 @@ echo -e "✅ \033[1;32m${host} can read the ${vault} vault.\033[0m"
 ###############################################################################
 echo -e "\n🐙 \033[1;35mSigning ${host} in to the GitHub CLI...\033[0m"
 # git pushes with the host's SSH key, but gh (pull requests, issues) needs a token, and GitHub has
-# no API to create one. So one classic token, made once by hand, is shared by every host. It stays
-# in Private, since the Mac sends it like everything else.
-gh_item="GitHub Agent Token"
-if ! gh_token=$(op read "op://Private/${gh_item}/credential" 2>/dev/null); then
+# no API to create one. So one classic token, made once by hand, is shared by every host. The Mac
+# keeps its own login, since that one can add SSH keys to your account.
+if op_exists item get "${gh_item}" --vault Private; then
+	gh_token=$(op read "op://Private/${gh_item}/credential")
+else
 	# gh's minimum scopes, plus workflow so agents can push changes to GitHub Actions.
 	url="https://github.com/settings/tokens/new?scopes=repo,read:org,gist,workflow"
 	url+="&description=Agents%20on%20remote%20hosts"
@@ -191,14 +239,7 @@ if ! gh_token=$(op read "op://Private/${gh_item}/credential" 2>/dev/null); then
 	open "${url}"
 	read -rsp "🔑 Token: " gh_token
 	echo
-	if ! TOKEN="${gh_token}" jq -n --arg title "${gh_item}" '{
-		title: $title,
-		category: "API_CREDENTIAL",
-		fields: [{id: "credential", type: "CONCEALED", label: "credential", value: env.TOKEN}]
-	}' | op item create --vault Private - >/dev/null; then
-		echo -e "❌ \033[1;31mCouldn't save the token to 1Password.\033[0m" >&2
-		exit 1
-	fi
+	save_token "${gh_item}" "${gh_token}"
 	echo -e "✨ \033[1;32mSaved '${gh_item}' in 1Password.\033[0m"
 fi
 # A non-interactive ssh shell skips .zprofile, so Homebrew isn't on its PATH yet. Without a

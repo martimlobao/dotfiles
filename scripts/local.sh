@@ -12,6 +12,12 @@ source "${root}/bash_traceback.sh"
 
 echo -e "🔑 \033[1;34mSetting local settings and variables...\033[0m"
 
+# Every prompt is answered yes with -y or --yes
+YES="false"
+if [[ ${1-} == "-y" ]] || [[ ${1-} == "--yes" ]]; then
+	YES="true"
+fi
+
 # ensure signed in to 1Password
 echo -e "\n🔐 \033[1;35mSigning in to 1Password...\033[0m"
 # Sign in through the 1Password app, so the CLI unlocks with Touch ID and the SSH agent is
@@ -42,7 +48,7 @@ fi
 eval "$(op signin --account my.1password.com)"
 
 # Inject secrets into files using 1Password
-if [[ ${1-} != "--yes" ]] && [[ ${1-} != "-y" ]]; then
+if [[ ${YES} == "false" ]]; then
 	read -rp $'❓ \e[1;31mDo you want to inject secrets and overwrite all files from injectme/ to your home directory? (y/n)\e[0m ' INJECTME
 else
 	INJECTME="y"
@@ -67,7 +73,7 @@ if [[ ${INJECTME} =~ ^[Yy]$ ]]; then
 fi
 
 # Copy all files from copyme/ to $HOME
-if [[ ${1-} != "--yes" ]] && [[ ${1-} != "-y" ]]; then
+if [[ ${YES} == "false" ]]; then
 	read -rp $'❓ \e[1;31mDo you want to copy and overwrite all files from copyme/ to your home directory? (y/n)\e[0m ' COPYME
 else
 	COPYME="y"
@@ -86,11 +92,6 @@ if [[ ${COPYME} =~ ^[Yy]$ ]]; then
 		exit 1
 	fi
 	set +o pipefail
-	# 1Password refuses to read its config unless only the owner can access it, and git can only
-	# store files as 644, so rsync copies them with permissions that are too broad
-	chmod 700 "${HOME}/.config/op"
-	chmod 700 "${HOME}/.config/op/plugins/used_items"
-	chmod 600 "${HOME}/.config/op/plugins/used_items/"*.json
 fi
 
 # iStat Menus
@@ -127,11 +128,12 @@ fi
 
 # GitHub CLI
 echo -e "\n📝 \033[1;35mSetting up GitHub CLI...\033[0m"
-# Interactive shells get gh's token from 1Password's shell plugin, but agent sessions skip the
-# plugin so they never wait on a 1Password prompt. gh's own keychain login covers them.
+# You and agents share gh's keychain login, which never prompts, so agents are never blocked. A
+# 1Password prompt here would only guard gh typed by hand: scripts and git's credential helper read
+# the same keychain login anyway.
 # Over SSH the macOS login keychain stays locked, so gh can't read or store its token.
 login_keychain="${HOME}/Library/Keychains/login.keychain-db"
-if [[ -n ${SSH_CONNECTION-} ]] && [[ $(uname) == "Darwin" ]] &&
+if [[ -n ${SSH_CONNECTION-} ]] &&
 	! security show-keychain-info "${login_keychain}" >/dev/null 2>&1; then
 	echo -e "🔑 \033[1;35mUnlocking the login keychain for this SSH session...\033[0m"
 	security unlock-keychain "${login_keychain}"
@@ -158,8 +160,6 @@ confirm_set() {
 }
 
 set_computer_name() {
-	local interactive=$1
-
 	local uuid
 	local serial
 	local model
@@ -172,7 +172,7 @@ set_computer_name() {
 	name=$(op read "op://Private/Computers/${uuid}/name" 2>/dev/null || echo '')
 	if [[ -z ${name} ]]; then
 		echo -e "🤔 \033[1;33mNew computer, who dis? (UUID: ${uuid})\033[0m"
-		if [[ ${interactive} != "true" ]]; then
+		if [[ ${YES} == "true" ]]; then
 			echo -e "💡 \033[1;33mRun in interactive mode to set a name for this computer\033[0m"
 			return 0
 		fi
@@ -200,12 +200,4 @@ set_computer_name() {
 	echo -e "✅ \033[1;32mComputer name set\033[0m"
 }
 
-# Set interactive mode based on command line args
-INTERACTIVE="true"
-if [[ ${1-} == "-y" ]] || [[ ${1-} == "--yes" ]]; then
-	INTERACTIVE="false"
-fi
-
-if [[ $(uname) == "Darwin" ]]; then
-	set_computer_name "${INTERACTIVE}"
-fi
+set_computer_name

@@ -24,7 +24,7 @@ export NNN_CONTEXT_COLORS='1234'
 # Change go path
 export GOPATH="${HOME}/.go"
 
-# Hosts set up with remote-setup have no 1Password app to unlock, so op uses a read-only service
+# Hosts set up with `bootstrap <host>` have no 1Password app to unlock, so op uses a read-only service
 # account instead.
 if [[ -z ${OP_SERVICE_ACCOUNT_TOKEN-} ]] && [[ -r "${HOME}/.config/op/service-account-token" ]]; then
 	OP_SERVICE_ACCOUNT_TOKEN=$(<"${HOME}/.config/op/service-account-token")

@@ -14,14 +14,13 @@ function aerials() {
 	fi
 }
 
-# Set up a machine reached over SSH to work unattended (GitHub key, 1Password service account)
-function remote-setup() {
-	bash "${DOTPATH}/scripts/remote.sh" "$@"
-}
-
-# Run bootstrap.sh
+# Set up this machine, or with a host name (`bootstrap <host> [-b branch]`), one reached over SSH
 function bootstrap() {
-	bash "${DOTPATH}/bootstrap.sh" -y
+	if [[ $# -eq 0 ]]; then
+		bash "${DOTPATH}/bootstrap.sh" -y
+	else
+		bash "${DOTPATH}/scripts/remote.sh" "$@"
+	fi
 }
 
 function chrome() {

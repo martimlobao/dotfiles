@@ -117,20 +117,6 @@ if [[ ${os} == "Linux" ]]; then
 		sudo locale-gen
 		echo -e "✅ \033[1;32mGenerated the en_US.UTF-8 locale.\033[0m"
 	fi
-
-	# Commits are signed through 1Password, whose op-ssh-sign only exists on macOS. Here git's own
-	# ssh-keygen signs instead, through the 1Password agent forwarded from the Mac (ssh -A).
-	# ~/.gitconfig.private comes last in ~/.gitconfig, so this wins.
-	if [[ $(git config --file "${HOME}/.gitconfig.private" gpg.ssh.program || true) == "ssh-keygen" ]]; then
-		echo -e "✅ \033[1;32mGit already signs commits with ssh-keygen.\033[0m"
-	else
-		git config --file "${HOME}/.gitconfig.private" gpg.ssh.program ssh-keygen
-		echo -e "🔏 \033[1;32mGit now signs commits with ssh-keygen.\033[0m"
-	fi
-	if [[ -z $(git config --file "${HOME}/.gitconfig.private" user.signingKey || true) ]]; then
-		echo -e "💡 \033[1;33mRun 'remote-setup <this host>' from your Mac to commit from this" \
-			"machine.\033[0m"
-	fi
 fi
 
 ###############################################################################
@@ -170,9 +156,33 @@ sleep 1
 "${root}/scripts/chshell.sh" "${1-}"
 
 ###############################################################################
-# Linux exit                                                                  #
+# T3 Code server and Linux exit                                               #
 ###############################################################################
 if [[ ${os} == "Linux" ]]; then
+	echo
+	echo -e "🚀 \033[1;33mSetting up the T3 Code server...\033[0m"
+	# Homebrew has no cask for the t3 server yet, so use T3's own installer, which puts it in
+	# ~/.local/bin and never touches the shell's startup files.
+	if ! command -v t3 &>/dev/null; then
+		curl -fsSL https://t3.codes/install.sh | sh
+		PATH="${HOME}/.local/bin:${PATH}"
+	fi
+	# Without linger, systemd stops the service when the last SSH session closes.
+	if [[ $(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null || true) != "yes" ]]; then
+		sudo loginctl enable-linger "$(id -un)"
+	fi
+	# Only the first time, so access settings changed later with `t3 up` stay as they are. The
+	# tailnet can reach it, with a pairing code as the lock.
+	if systemctl --user cat t3code.service &>/dev/null; then
+		echo -e "✅ \033[1;32mThe T3 Code service is already installed.\033[0m"
+	else
+		t3 up --lan --no-connect
+	fi
+
+	# Commits and pushes need the host's key, which only the Mac can hand over from 1Password.
+	if [[ ! -f "${HOME}/.config/git/agent_ed25519" ]]; then
+		echo -e "💡 \033[1;33mRun 'bootstrap <this host>' from your Mac to commit from this machine.\033[0m"
+	fi
 	echo
 	echo -e "✅ \033[1;32mLinux setup complete (skipping macOS-only steps).\033[0m"
 	exit 0
