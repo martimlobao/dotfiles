@@ -83,10 +83,10 @@ save_token() {
 # Bootstrap                                                                   #
 ###############################################################################
 echo -e "\n🥾 \033[1;35mBootstrapping ${host} from the ${branch} branch...\033[0m"
-# -t and bash <(...) keep the terminal, so setup's prompts still work; curl | bash would feed them
-# the script. No -y, since that would uninstall anything not in apps.toml.
+# -y like a local bootstrap, so it uninstalls anything not in apps.toml. -t and bash <(...) keep
+# the terminal for sudo's password; curl | bash would feed it the script.
 # shellcheck disable=SC2029 # The branch is expanded here on purpose.
-ssh -t "${host}" "bash <(curl -fsSL https://raw.githubusercontent.com/martimlobao/dotfiles/main/bootstrap.sh) -b ${branch@Q}"
+ssh -t "${host}" "bash <(curl -fsSL https://raw.githubusercontent.com/martimlobao/dotfiles/main/bootstrap.sh) -b ${branch@Q} -y"
 
 eval "$(op signin --account my.1password.com)"
 

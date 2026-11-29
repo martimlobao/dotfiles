@@ -161,13 +161,8 @@ sleep 1
 if [[ ${os} == "Linux" ]]; then
 	echo
 	echo -e "🚀 \033[1;33mSetting up the T3 Code server...\033[0m"
-	# Homebrew has no cask for the t3 server yet, so use T3's own installer, which puts it in
-	# ~/.local/bin and never touches the shell's startup files.
-	if ! command -v t3 &>/dev/null; then
-		curl -fsSL https://t3.codes/install.sh | sh
-		PATH="${HOME}/.local/bin:${PATH}"
-	fi
-	# Without linger, systemd stops the service when the last SSH session closes.
+	# t3 comes from the agents group. Without linger, systemd stops its service when the last SSH
+	# session closes.
 	if [[ $(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null || true) != "yes" ]]; then
 		sudo loginctl enable-linger "$(id -un)"
 	fi

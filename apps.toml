@@ -28,6 +28,7 @@ xcodegen = "formula"  # Generate your Xcode project from a spec file and your fo
 [agents]
 "claude-code@latest" = "cask"  # Terminal-based AI coding assistant
 codex = "cask"  # OpenAI's coding agent that runs in your terminal
+t3-code-cli = "cask"  # Server and command-line interface for T3 Code
 
 [work]
 aws-sso-cli = "formula"  # Securely manage AWS API credentials using AWS SSO
