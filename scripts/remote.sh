@@ -120,8 +120,10 @@ for type in authentication signing; do
 done
 
 # Where .gitconfig.agent expects the key, as on the Mac. Refuses to replace a different key that's
-# already there.
-op read "op://Private/${key_item}/private key?ssh-format=openssh" | remote sh -c '
+# already there. Each secret is read on the Mac before it's sent, so a failed read stops the run
+# instead of handing the host an empty value.
+private_key=$(op read "op://Private/${key_item}/private key?ssh-format=openssh")
+printf '%s\n' "${private_key}" | remote sh -c '
 	set -e
 	umask 077
 	mkdir -p ~/.config/git
@@ -142,7 +144,8 @@ op read "op://Private/${key_item}/private key?ssh-format=openssh" | remote sh -c
 # Trust GitHub's host keys up front, since an agent can't answer ssh's first-connection prompt.
 # They come from GitHub's API over HTTPS, not from an unauthenticated ssh-keyscan, and replace any
 # older ones so a retired key stops being trusted.
-gh api meta --jq '.ssh_keys[] | "github.com " + .' | remote sh -c '
+github_keys=$(gh api meta --jq '.ssh_keys[] | "github.com " + .')
+printf '%s\n' "${github_keys}" | remote sh -c '
 	set -e
 	umask 077
 	mkdir -p ~/.ssh
@@ -158,12 +161,12 @@ echo -e "✅ \033[1;32m${host} can push to GitHub with its own key.\033[0m"
 ###############################################################################
 echo -e "\n👤 \033[1;35mSetting ${host}'s git identity...\033[0m"
 # ~/.gitconfig.private is included last in ~/.gitconfig, so these win.
-for setting in \
-	"user.name=$(op read "op://Private/GitHub/name")" \
-	"user.email=$(op read "op://Private/GitHub/email")" \
-	"github.user=$(op read "op://Private/GitHub/username")"; do
-	remote git config --file .gitconfig.private "${setting%%=*}" "${setting#*=}"
-done
+name=$(op read "op://Private/GitHub/name")
+email=$(op read "op://Private/GitHub/email")
+username=$(op read "op://Private/GitHub/username")
+remote git config --file .gitconfig.private user.name "${name}"
+remote git config --file .gitconfig.private user.email "${email}"
+remote git config --file .gitconfig.private github.user "${username}"
 # Agent shells switch to .gitconfig.agent in .zshenv, but the T3 Code service and your own shells
 # don't, and 1Password's op-ssh-sign only exists on macOS. So everything on the host signs and
 # pushes with the same key, using the agents' settings.

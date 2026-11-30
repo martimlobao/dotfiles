@@ -166,12 +166,15 @@ if [[ ${os} == "Linux" ]]; then
 	if [[ $(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null || true) != "yes" ]]; then
 		sudo loginctl enable-linger "$(id -un)"
 	fi
-	# Only the first time, so access settings changed later with `t3 up` stay as they are. The
-	# tailnet can reach it, with a pairing code as the lock.
-	if systemctl --user cat t3code.service &>/dev/null; then
-		echo -e "✅ \033[1;32mThe T3 Code service is already installed.\033[0m"
+	# The first time, sign in to T3 Connect (with a URL and code, over SSH) so T3 Code on your other
+	# devices can reach the host. Later runs leave access as `t3 up` last set it, and only repair a
+	# service that isn't running, such as a first install that failed to start.
+	if ! systemctl --user cat t3code.service &>/dev/null; then
+		t3 up --connect
+	elif systemctl --user is-active --quiet t3code.service; then
+		echo -e "✅ \033[1;32mThe T3 Code service is already running.\033[0m"
 	else
-		t3 up --lan --no-connect
+		t3 service install
 	fi
 
 	echo

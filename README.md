@@ -66,8 +66,9 @@ both). Use the 64-bit OS, since Homebrew doesn't support 32-bit ARM. Compared to
   anything macOS-only or too heavy to build on a small machine. To install an app on Linux too,
   move its line into one of these groups
 - generates the `en_US.UTF-8` locale, which macOS's ssh client asks for
-- installs the [T3 Code](https://t3.codes) server as a background service, so you can drive the
-  host's agents from T3 Code on your other devices
+- installs the [T3 Code](https://t3.codes) server as a background service and signs it in to T3
+  Connect (the first run shows a URL and code), so you can drive the host's agents from T3 Code on
+  your other devices
 - skips the macOS settings, Dock, wallpapers, and 1Password setup in `local.sh`
 
 A headless machine can't unlock 1Password, so bootstrap it from your Mac instead, using the host
