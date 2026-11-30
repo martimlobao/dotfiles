@@ -18,7 +18,6 @@ set -o pipefail
 # each secret and sends it over SSH:
 # - the host's own SSH key, which GitHub accepts for pushing and for signed commits
 # - the git identity from 1Password
-# - a token for a read-only 1Password service account on the Dev vault, so `op run` works there
 # - a GitHub CLI login, from one token shared by every host
 # Rerunning is safe, and after reinstalling a host it gets the same key and token back.
 
@@ -35,9 +34,7 @@ while getopts b: flag; do
 	*) exit 1 ;;
 	esac
 done
-vault="Dev"
 key_item="${host} Agent SSH Key"
-token_item="${host} 1Password Service Account"
 gh_item="GitHub Agent Token"
 
 if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "${host}" true; then
@@ -182,57 +179,6 @@ remote sh -c '
 	done
 '
 echo -e "✅ \033[1;32m${host} commits as you, signed with its key.\033[0m"
-
-###############################################################################
-# 1Password service account                                                   #
-###############################################################################
-echo -e "\n🔐 \033[1;35mSetting up ${host}'s 1Password service account...\033[0m"
-if ! op_exists vault get "${vault}"; then
-	op vault create "${vault}" >/dev/null
-	echo -e "✨ \033[1;32mCreated the ${vault} vault in 1Password.\033[0m"
-fi
-# 1Password only shows a service account's token once, so it's kept in Private for reruns.
-if op_exists item get "${token_item}" --vault Private; then
-	token=$(op read "op://Private/${token_item}/credential")
-else
-	token=$(op service-account create "${host}" --vault "${vault}:read_items" --raw)
-	if ! save_token "${token_item}" "${token}"; then
-		echo -e "❌ \033[1;31mCouldn't save the token. Delete the '${host}' service account in" \
-			"1Password (Developer > Service Accounts), since its token is lost, and rerun.\033[0m" >&2
-		exit 1
-	fi
-	echo -e "✨ \033[1;32mCreated a read-only service account for ${host} on ${vault}.\033[0m"
-fi
-
-# Shells read the token from ~/.config/op (see .zshenv), and the T3 Code service from its
-# service.env, whose values are literal.
-printf '%s\n' "${token}" | remote sh -c '
-	set -e
-	umask 077
-	mkdir -p ~/.config/op ~/.t3
-	# op refuses a config folder others can read, and an older one may predate this umask.
-	chmod 700 ~/.config/op
-	# New files replace the old ones, so they get umask 077 even if the old ones were readable.
-	token=$(cat)
-	printf "%s\n" "${token}" >~/.config/op/service-account-token.tmp
-	mv ~/.config/op/service-account-token.tmp ~/.config/op/service-account-token
-	touch ~/.t3/service.env
-	{
-		grep -v "^OP_SERVICE_ACCOUNT_TOKEN=" ~/.t3/service.env || true
-		printf "OP_SERVICE_ACCOUNT_TOKEN=%s\n" "${token}"
-	} >~/.t3/service.env.tmp
-	# The running service only reads service.env when it starts, and restarting it stops the agents
-	# running there, so it only restarts when the token changed.
-	if cmp -s ~/.t3/service.env.tmp ~/.t3/service.env; then
-		rm ~/.t3/service.env.tmp
-	else
-		mv ~/.t3/service.env.tmp ~/.t3/service.env
-		if systemctl --user cat t3code.service >/dev/null 2>&1; then
-			systemctl --user try-restart t3code.service
-		fi
-	fi
-'
-echo -e "✅ \033[1;32m${host} can read the ${vault} vault.\033[0m"
 
 ###############################################################################
 # GitHub CLI                                                                  #
