@@ -164,13 +164,14 @@ echo -e "✅ \033[1;32m${host} can push to GitHub with its own key.\033[0m"
 # Git identity                                                                #
 ###############################################################################
 echo -e "\n👤 \033[1;35mSetting ${host}'s git identity...\033[0m"
-# ~/.gitconfig.private is included last in ~/.gitconfig, so these win.
+# ~/.gitconfig.private is included last in ~/.gitconfig, so these win. The path is relative to the
+# host's home, since remote() quotes its arguments and a ~ would expand on the Mac.
 name=$(op read "op://Private/GitHub/name")
 email=$(op read "op://Private/GitHub/email")
 username=$(op read "op://Private/GitHub/username")
-remote git config --file ~/.gitconfig.private user.name "${name}"
-remote git config --file ~/.gitconfig.private user.email "${email}"
-remote git config --file ~/.gitconfig.private github.user "${username}"
+remote git config --file .gitconfig.private user.name "${name}"
+remote git config --file .gitconfig.private user.email "${email}"
+remote git config --file .gitconfig.private github.user "${username}"
 # Agent shells switch to .gitconfig.agent in .zshenv, but the T3 Code service and your own shells
 # don't, and 1Password's op-ssh-sign only exists on macOS. So everything on the host signs and
 # pushes with the same key, using the agents' settings.
