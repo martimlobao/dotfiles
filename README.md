@@ -90,8 +90,25 @@ after a reinstall restores the same key and token. The host gets:
 - your git identity in `~/.gitconfig.private`
 - a GitHub CLI login for pull requests, from one classic token (`GitHub Agent Token`) shared by
   every host. GitHub has no API to create tokens, so the first run opens the page to make one
+- the token of a read-only [1Password service account](#secrets-for-repos) on the `Dev` vault (kept
+  as `<host> 1Password Service Account`), for its shells and the T3 Code service
 
 Then sign in to the agents on the host once (`claude auth login`, `codex login --device-auth`).
+
+### Secrets for repos
+
+Repos keep their secrets in the `Dev` vault and commit a `.env.op` file of references instead of a
+`.env`:
+
+```dotenv
+CLOUDFLARE_API_TOKEN=op://Dev/myrepo cloudflare/credential
+```
+
+Run anything that needs them through `op run --env-file=.env.op -- <command>`. You unlock `op` with
+Touch ID on the Mac, while agents, and everything on hosts set up with `bootstrap <host>`, use a
+read-only service account per machine (`<machine> 1Password Service Account` in Private), so the
+same command works unattended, including in fresh worktrees. Agents can read anything in `Dev`, so
+keep personal or high-stakes credentials in Private.
 
 ### 1Password Requirements
 
