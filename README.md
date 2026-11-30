@@ -104,10 +104,11 @@ Repos keep their secrets in the `Dev` vault and commit a `.env.op` file of refer
 CLOUDFLARE_API_TOKEN=op://Dev/myrepo cloudflare/credential
 ```
 
-Run anything that needs them through `op run --env-file=.env.op -- <command>`. On the Mac `op`
-unlocks with Touch ID, and on hosts set up with `bootstrap <host>` it uses their service account,
-so the same command works everywhere, including in fresh worktrees. Agents on those hosts can read
-anything in `Dev`, so keep personal or high-stakes credentials in Private.
+Run anything that needs them through `op run --env-file=.env.op -- <command>`. On hosts set up with
+`bootstrap <host>` it uses their service account, so it works unattended, including for agents and
+in fresh worktrees. Agents on those hosts can read anything in `Dev`, so keep personal or
+high-stakes credentials in Private. On the Mac `op` unlocks with Touch ID, so an agent there waits
+for you to approve it.
 
 ### 1Password Requirements
 

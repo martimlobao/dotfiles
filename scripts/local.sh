@@ -128,9 +128,7 @@ fi
 
 # GitHub CLI
 echo -e "\n📝 \033[1;35mSetting up GitHub CLI...\033[0m"
-# You and agents share gh's keychain login, which never prompts, so agents are never blocked. A
-# 1Password prompt here would only guard gh typed by hand: scripts and git's credential helper read
-# the same keychain login anyway.
+# You and agents share gh's keychain login, which never prompts, so agents are never blocked.
 # Over SSH the macOS login keychain stays locked, so gh can't read or store its token.
 login_keychain="${HOME}/Library/Keychains/login.keychain-db"
 if [[ -n ${SSH_CONNECTION-} ]] &&

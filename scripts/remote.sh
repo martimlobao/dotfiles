@@ -87,7 +87,7 @@ echo -e "\n🥾 \033[1;35mBootstrapping ${host} from the ${branch} branch...\033
 # keep the terminal for sudo's password, where curl | bash would feed it the script. The download
 # is checked first, since bash runs an empty script without complaint.
 # shellcheck disable=SC2029 # The branch is expanded here on purpose.
-ssh -t "${host}" "f=\$(mktemp) && curl -fsSL https://raw.githubusercontent.com/martimlobao/dotfiles/main/bootstrap.sh -o \"\$f\" && bash \"\$f\" -b ${branch@Q} -y; s=\$?; rm -f \"\$f\"; exit \$s"
+ssh -t "${host}" "f=\$(mktemp) && curl -fsSL https://raw.githubusercontent.com/martimlobao/dotfiles/${branch}/bootstrap.sh -o \"\$f\" && bash \"\$f\" -b ${branch@Q} -y; s=\$?; rm -f \"\$f\"; exit \$s"
 
 eval "$(op signin --account my.1password.com)"
 
@@ -113,7 +113,10 @@ fi
 for type in authentication signing; do
 	endpoint="user/keys"
 	[[ ${type} == "signing" ]] && endpoint="user/ssh_signing_keys"
-	if gh api --paginate "${endpoint}" --jq '.[].key' | grep -qxF "${public_key_body}"; then
+	# Read in full first: grep -q would stop reading early, and pipefail would count gh's broken pipe
+	# as the key missing.
+	keys=$(gh api --paginate "${endpoint}" --jq '.[].key')
+	if grep -qxF "${public_key_body}" <<<"${keys}"; then
 		echo -e "✅ \033[1;32mGitHub already has the key for ${type}.\033[0m"
 	else
 		printf '%s\n' "${public_key}" | gh ssh-key add - --title "${host}" --type "${type}"
@@ -165,9 +168,9 @@ echo -e "\n👤 \033[1;35mSetting ${host}'s git identity...\033[0m"
 name=$(op read "op://Private/GitHub/name")
 email=$(op read "op://Private/GitHub/email")
 username=$(op read "op://Private/GitHub/username")
-remote git config --file .gitconfig.private user.name "${name}"
-remote git config --file .gitconfig.private user.email "${email}"
-remote git config --file .gitconfig.private github.user "${username}"
+remote git config --file ~/.gitconfig.private user.name "${name}"
+remote git config --file ~/.gitconfig.private user.email "${email}"
+remote git config --file ~/.gitconfig.private github.user "${username}"
 # Agent shells switch to .gitconfig.agent in .zshenv, but the T3 Code service and your own shells
 # don't, and 1Password's op-ssh-sign only exists on macOS. So everything on the host signs and
 # pushes with the same key, using the agents' settings.
@@ -200,7 +203,7 @@ else
 	echo -e "✨ \033[1;32mCreated a read-only service account for ${host} on ${vault}.\033[0m"
 fi
 
-# Shells read the token from ~/.config/op (see .exports), and the T3 Code service from its
+# Shells read the token from ~/.config/op (see .zshenv), and the T3 Code service from its
 # service.env, whose values are literal.
 printf '%s\n' "${token}" | remote sh -c '
 	set -e
@@ -217,10 +220,15 @@ printf '%s\n' "${token}" | remote sh -c '
 		grep -v "^OP_SERVICE_ACCOUNT_TOKEN=" ~/.t3/service.env || true
 		printf "OP_SERVICE_ACCOUNT_TOKEN=%s\n" "${token}"
 	} >~/.t3/service.env.tmp
-	mv ~/.t3/service.env.tmp ~/.t3/service.env
-	# The running service only reads service.env when it starts.
-	if systemctl --user cat t3code.service >/dev/null 2>&1; then
-		systemctl --user try-restart t3code.service
+	# The running service only reads service.env when it starts, and restarting it stops the agents
+	# running there, so it only restarts when the token changed.
+	if cmp -s ~/.t3/service.env.tmp ~/.t3/service.env; then
+		rm ~/.t3/service.env.tmp
+	else
+		mv ~/.t3/service.env.tmp ~/.t3/service.env
+		if systemctl --user cat t3code.service >/dev/null 2>&1; then
+			systemctl --user try-restart t3code.service
+		fi
 	fi
 '
 echo -e "✅ \033[1;32m${host} can read the ${vault} vault.\033[0m"
@@ -243,20 +251,24 @@ else
 	open "${url}"
 	read -rsp "🔑 Token: " gh_token
 	echo
+	# Checked before it's saved, since every later run would reuse a bad one.
+	if ! GH_TOKEN="${gh_token}" gh api user --silent; then
+		echo -e "❌ \033[1;31mGitHub doesn't accept that token. Rerun to paste it again.\033[0m" >&2
+		exit 1
+	fi
 	save_token "${gh_item}" "${gh_token}"
 	echo -e "✨ \033[1;32mSaved '${gh_item}' in 1Password.\033[0m"
 fi
 # A non-interactive ssh shell skips .zprofile, so Homebrew isn't on its PATH yet. Without a
-# keyring, gh keeps the token in ~/.config/gh/hosts.yml, readable only by the user. Older setups
-# symlinked that file into the repo, so gh would write the token there; replace such a link first.
-printf '%s\n' "${gh_token}" | remote sh -c '
-	set -e
+# keyring, gh keeps the token in ~/.config/gh/hosts.yml, readable only by the user.
+if ! printf '%s\n' "${gh_token}" | remote sh -c '
 	PATH="/home/linuxbrew/.linuxbrew/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
-	if [ -L ~/.config/gh/hosts.yml ]; then
-		rm ~/.config/gh/hosts.yml
-	fi
 	gh auth login --hostname github.com --git-protocol ssh --with-token
-'
+'; then
+	echo -e "❌ \033[1;31mGitHub refused '${gh_item}', maybe because it expired. Replace it in" \
+		"1Password and rerun.\033[0m" >&2
+	exit 1
+fi
 echo -e "✅ \033[1;32m${host} can use the GitHub CLI.\033[0m"
 
 echo -e "\n✅ \033[1;32m${host} is set up.\033[0m"
