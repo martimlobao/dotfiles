@@ -16,6 +16,7 @@ gcloud-cli = "cask"  # Set of tools to manage resources and applications hosted 
 ghostty = "cask"  # Terminal emulator that uses platform-native UI and GPU acceleration
 icon-composer = "cask"  # Apple tool to create multi-platform icons
 lima = "formula"  # Linux virtual machines
+opentofu = "formula"  # Drop-in replacement for Terraform. Infrastructure as Code Tool
 pnpm = "formula"  # Fast, disk space efficient package manager
 "postgresql@15" = "formula"  # Object-relational database system
 redis = "formula"  # Persistent key-value database, with built-in net interface

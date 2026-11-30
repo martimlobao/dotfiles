@@ -63,19 +63,19 @@ I wanted to share some of my preferences here so we can be more aligned as we wo
 
 ## Picking the Right Models for Workflows and Subagents
 
-Rankings, higher = better. Cost reflects what I actually pay (OpenAI is near-free for me due to a
-deal), not list price. Intelligence is how hard a problem you can hand the model unsupervised.
+Rankings, higher = better. Cost efficiency reflects what I actually pay (a higher price means a
+lower cost efficiency). Intelligence is how hard a problem you can hand the model unsupervised.
 Taste covers UI/UX, code quality, API design, and copy.
 
-| model         | cost | intelligence | taste |
-| ------------- | ---- | ------------ | ----- |
-| gpt-6-luna    | 10   | 3            | 2     |
-| gpt-6.1-terra | 7    | 5            | 5     |
-| gpt-6.1-sol   | 8    | 7            | 7     |
-| gpt-6-astra   | 2    | 9            | 8     |
-| sonnet-5.5    | 5    | 4            | 7     |
-| opus-5.5      | 4    | 8            | 8     |
-| fable-5.2     | 1    | 9            | 9     |
+| model         | cost efficiency | intelligence | taste |
+| ------------- | --------------- | ------------ | ----- |
+| gpt-6-luna    | 10              | 3            | 2     |
+| gpt-6.1-terra | 7               | 5            | 5     |
+| gpt-6.2-sol   | 8               | 7            | 7     |
+| gpt-6.2-astra | 2               | 9            | 8     |
+| sonnet-5.5    | 9               | 4            | 5     |
+| opus-5.5      | 8               | 8            | 8     |
+| fable-5.2     | 3               | 9            | 10    |
 
 How to apply:
 
@@ -85,8 +85,6 @@ How to apply:
 - Don't let cost prevent you from using the right model for the job. Instead, take advantage of
   cheaper options to get more information and try things before moving the work to a more expensive
   option.
-- Bulk/mechanical work (clear-spec implementation, data analysis, migrations): gpt-6-luna - it's
-  effectively free.
 
 ## Blast radius
 
