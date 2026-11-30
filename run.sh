@@ -117,20 +117,6 @@ if [[ ${os} == "Linux" ]]; then
 		sudo locale-gen
 		echo -e "✅ \033[1;32mGenerated the en_US.UTF-8 locale.\033[0m"
 	fi
-
-	# Commits are signed through 1Password, whose op-ssh-sign only exists on macOS. Here git's own
-	# ssh-keygen signs instead, through the 1Password agent forwarded from the Mac (ssh -A).
-	# ~/.gitconfig.private comes last in ~/.gitconfig, so this wins.
-	if [[ $(git config --file "${HOME}/.gitconfig.private" gpg.ssh.program || true) == "ssh-keygen" ]]; then
-		echo -e "✅ \033[1;32mGit already signs commits with ssh-keygen.\033[0m"
-	else
-		git config --file "${HOME}/.gitconfig.private" gpg.ssh.program ssh-keygen
-		echo -e "🔏 \033[1;32mGit now signs commits with ssh-keygen.\033[0m"
-	fi
-	if [[ -z $(git config --file "${HOME}/.gitconfig.private" user.signingKey || true) ]]; then
-		echo -e "💡 \033[1;33mAdd [user] name, email and signingKey to ~/.gitconfig.private to commit" \
-			"from this machine.\033[0m"
-	fi
 fi
 
 ###############################################################################
@@ -151,11 +137,14 @@ sleep 1
 if [[ ${os} == "Darwin" ]]; then
 	"${root}/scripts/app.py" sync ${1+"$1"}
 elif [[ ${os} == "Linux" ]]; then
-	# Only the command-line essentials: the rest of apps.toml is macOS apps or tools too heavy to
-	# be worth building on a small machine like a Raspberry Pi. core is skipped too, since uv is
-	# installed above and the rest of it is macOS only.
-	"${root}/scripts/app.py" sync --no-mas --no-cask --group system-binaries --group shell-tools \
-		--group languages --group cli-tools --group linters ${1+"$1"}
+	# Only the command-line essentials and coding agents: the rest of apps.toml is macOS apps or
+	# tools too heavy to be worth building on a small machine like a Raspberry Pi. In core, mas is
+	# skipped as macOS only. To install an app here, move it into one of these groups. Casks are
+	# allowed because Homebrew installs the ones that ship Linux builds (like the agents and the
+	# 1Password CLI) as plain binaries.
+	"${root}/scripts/app.py" sync --no-mas --group core --group system-binaries \
+		--group shell-tools --group languages --group cli-tools --group linters --group agents \
+		${1+"$1"}
 fi
 
 ###############################################################################
@@ -167,9 +156,14 @@ sleep 1
 "${root}/scripts/chshell.sh" "${1-}"
 
 ###############################################################################
-# Linux exit                                                                  #
+# T3 Code server and Linux exit                                               #
 ###############################################################################
 if [[ ${os} == "Linux" ]]; then
+	echo
+	echo -e "🚀 \033[1;33mRunning t3.sh...\033[0m"
+	sleep 1
+	"${root}/scripts/t3.sh"
+
 	echo
 	echo -e "✅ \033[1;32mLinux setup complete (skipping macOS-only steps).\033[0m"
 	exit 0

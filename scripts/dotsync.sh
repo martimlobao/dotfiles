@@ -61,8 +61,6 @@ else
 		if ! dotlink; then
 			exit 1
 		fi
-		# 1Password needs the permissions to be set to 700
-		chmod 700 "${HOME}/.config/op"
 	fi
 fi
 

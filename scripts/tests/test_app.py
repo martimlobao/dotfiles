@@ -472,13 +472,35 @@ def test_brew_cask_pre_install_check_skips_apps_installed_outside_brew(
 
 
 def test_brew_cask_pre_install_check_falls_back_to_applications_dir() -> None:
+    casks = [{"artifacts": [{"app": ["Slack.app"]}, {"zap": []}]}]
+    assert app_module.BrewCaskSourceService._app_paths(casks) == [Path("/Applications/Slack.app")]
+
+
+@pytest.mark.parametrize(
+    ("system", "depends_on", "skipped"),
+    [
+        ("Linux", {"macos": {">=": ["12"]}}, True),
+        ("Linux", {}, False),
+        ("Darwin", {"macos": {">=": ["12"]}}, False),
+    ],
+)
+def test_brew_cask_pre_install_check_skips_macos_only_casks_on_linux(
+    system: str, depends_on: dict[str, object], *, skipped: bool
+) -> None:
     runner = Mock(spec=app_module.CommandRunner)
     runner.get_executable.return_value = "brew"
     runner.run.return_value = make_result(
-        stdout=json.dumps({"casks": [{"artifacts": [{"app": ["Slack.app"]}, {"zap": []}]}]})
+        stdout=json.dumps({"casks": [{"depends_on": depends_on, "artifacts": []}]})
     )
     service = app_module.BrewCaskSourceService(runner=runner, console=app_module.Console())
-    assert service._app_paths("slack") == [Path("/Applications/Slack.app")]
+    with patch.object(app_module.platform, "system", return_value=system):
+        result = service.pre_install_check("1password")
+    if skipped:
+        assert result is not None
+        assert result.skipped
+        assert "macOS only" in result.message
+    else:
+        assert result is None
 
 
 def test_brew_cask_pre_install_check_leaves_unknown_casks_to_install() -> None:

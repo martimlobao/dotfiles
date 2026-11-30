@@ -105,13 +105,11 @@ source $(brew --prefix)/share/zsh-autosuggestions/zsh-autosuggestions.zsh
 source $(brew --prefix)/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
 
 # Each tool below is skipped when it isn't installed, since a machine may only sync some groups
-# of apps.toml (Linux skips casks like 1password-cli).
+# of apps.toml.
 
-# 1Password completion and plugins
+# 1Password completion
 if (( $+commands[op] )); then
 	eval "$(op completion zsh)"; compdef _op op
-	# Agents can't answer 1Password prompts, so they use gh's own keychain login instead.
-	[[ -n ${CLAUDECODE-}${CODEX_THREAD_ID-} ]] || source "$HOME/.config/op/plugins.sh"
 fi
 
 # Starship prompt

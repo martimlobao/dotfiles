@@ -17,11 +17,14 @@ Here's a short description of each script in this repository:
 - [`aerials.py`](scripts/aerials.py) download macOS Aerial live wallpapers (callable using
   `aerials`)
 - [`chshell.sh`](scripts/chshell.sh) change shell to zsh
+- [`t3.sh`](scripts/t3.sh) run the [T3 Code](https://t3.codes) server in the background on Linux
 - [`app.py`](scripts/app.py) CLI tool to manage and sync fonts, tools, and apps using Homebrew,
   [`uv`](https://docs.astral.sh/uv/), and the Mac App Store, listed in[`apps.toml`](apps.toml)
 - [`dock.sh`](scripts/dock.sh) configure macOS dock
 - [`local.sh`](scripts/local.sh) final local settings, like configuring git user details and
   registering apps using keys stored in 1Password
+- [`remote.sh`](scripts/remote.sh) bootstrap a machine over SSH and send it its credentials from
+  1Password (callable using `bootstrap <host>`)
 - [`bash_traceback.sh`](bash_traceback.sh) helper script used by other scripts to print a more
   helpful traceback on failure (does nothing by itself)
 
@@ -61,15 +64,51 @@ Linux runs the same command, and only needs `curl` and a user with `sudo` (Raspb
 both). Use the 64-bit OS, since Homebrew doesn't support 32-bit ARM. Compared to macOS, Linux:
 
 - installs `git` and Homebrew's prerequisites with `apt` first
-- only installs the command-line groups of [`apps.toml`](apps.toml) (`system-binaries`,
-  `shell-tools`, `languages`, `cli-tools` and `linters`), skipping casks, the Mac App Store, and
-  anything macOS-only or too heavy to build on a small machine
+- only installs the command-line groups of [`apps.toml`](apps.toml) (`core`, `system-binaries`,
+  `shell-tools`, `languages`, `cli-tools`, `linters` and `agents`), skipping the Mac App Store and
+  anything macOS-only or too heavy to build on a small machine. To install an app on Linux too,
+  move its line into one of these groups
 - generates the `en_US.UTF-8` locale, which macOS's ssh client asks for
+- installs the [T3 Code](https://t3.codes) server as a background service and signs it in to T3
+  Connect (the first run shows a URL and code), so you can drive the host's agents from T3 Code on
+  your other devices
 - skips the macOS settings, Dock, wallpapers, and 1Password setup in `local.sh`
 
-Without 1Password, git doesn't know who you are. Add your `[user]` `name`, `email`, and
-`signingKey` (the public key) to `~/.gitconfig.private` on the Pi, and connect with `ssh -A` so
-commits are signed by the 1Password SSH agent on your Mac.
+A headless machine can't unlock 1Password, so bootstrap it from your Mac instead, using the host
+name from your `~/.ssh/config` (add `-b <branch>` to test a branch):
+
+```bash
+bootstrap hydrogen
+```
+
+It runs the same bootstrap on the host over SSH, then reads the host's credentials from 1Password
+on the Mac and sends them over, so it works on any machine you reach over SSH, and rerunning it
+after a reinstall restores the same key and token. The host gets:
+
+- its own SSH key (`<host> Agent SSH Key` in your Private vault), which GitHub accepts for pushing
+  and for signed commits, so you can revoke one machine without touching the others
+- your git identity in `~/.gitconfig.private`
+- a GitHub CLI login for pull requests, from one classic token (`GitHub Agent Token`) shared by
+  every host. GitHub has no API to create tokens, so the first run opens the page to make one
+- the token of a read-only [1Password service account](#secrets-for-repos) on the `Dev` vault (kept
+  as `<host> 1Password Service Account`), for its shells and the T3 Code service
+
+Then sign in to the agents on the host once (`claude auth login`, `codex login --device-auth`).
+
+### Secrets for repos
+
+Repos keep their secrets in the `Dev` vault and commit a `.env.op` file of references instead of a
+`.env`:
+
+```dotenv
+CLOUDFLARE_API_TOKEN=op://Dev/myrepo cloudflare/credential
+```
+
+Run anything that needs them through `op run --env-file=.env.op -- <command>`. On hosts set up with
+`bootstrap <host>` it uses their service account, so it works unattended, including for agents and
+in fresh worktrees. Agents on those hosts can read anything in `Dev`, so keep personal or
+high-stakes credentials in Private. On the Mac `op` unlocks with Touch ID, so an agent there waits
+for you to approve it.
 
 ### 1Password Requirements
 
