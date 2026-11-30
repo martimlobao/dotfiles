@@ -7,6 +7,7 @@ root=$(realpath "${DOTPATH:-$(dirname "$(realpath "$0")")/../}")
 
 # Source the bash_traceback.sh file
 source "${root}/bash_traceback.sh"
+source "${root}/scripts/op.sh"
 # Every secret is piped from op or gh to the host, so a failed read must fail the pipeline.
 set -o pipefail
 
@@ -35,9 +36,7 @@ while getopts b: flag; do
 	*) exit 1 ;;
 	esac
 done
-vault="Dev"
 key_item="${host} Agent SSH Key"
-token_item="${host} 1Password Service Account"
 gh_item="GitHub Agent Token"
 
 if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "${host}" true; then
@@ -52,31 +51,6 @@ remote() {
 	printf -v command '%q ' "$@"
 	# shellcheck disable=SC2029 # Expanding here is the point: command is already quoted.
 	ssh "${host}" "${command}"
-}
-
-# Whether a 1Password item or vault exists (e.g. `op_exists item get X --vault Private`). Any error
-# other than "not found" stops the run, so a network blip can't pass for a missing item and create
-# a duplicate.
-op_exists() {
-	local error
-	if error=$(op "$@" 2>&1 >/dev/null); then
-		return 0
-	fi
-	if [[ ${error} == *"isn't a"* ]]; then
-		return 1
-	fi
-	echo "${error}" >&2
-	exit 1
-}
-
-# Saves a token in Private. It's passed through the environment and piped as a template, so it never
-# appears in a process listing.
-save_token() {
-	TOKEN="$2" jq -n --arg title "$1" '{
-		title: $title,
-		category: "API_CREDENTIAL",
-		fields: [{id: "credential", type: "CONCEALED", label: "credential", value: env.TOKEN}]
-	}' | op item create --vault Private - >/dev/null
 }
 
 ###############################################################################
@@ -187,22 +161,7 @@ echo -e "✅ \033[1;32m${host} commits as you, signed with its key.\033[0m"
 # 1Password service account                                                   #
 ###############################################################################
 echo -e "\n🔐 \033[1;35mSetting up ${host}'s 1Password service account...\033[0m"
-if ! op_exists vault get "${vault}"; then
-	op vault create "${vault}" >/dev/null
-	echo -e "✨ \033[1;32mCreated the ${vault} vault in 1Password.\033[0m"
-fi
-# 1Password only shows a service account's token once, so it's kept in Private for reruns.
-if op_exists item get "${token_item}" --vault Private; then
-	token=$(op read "op://Private/${token_item}/credential")
-else
-	token=$(op service-account create "${host}" --vault "${vault}:read_items" --raw)
-	if ! save_token "${token_item}" "${token}"; then
-		echo -e "❌ \033[1;31mCouldn't save the token. Delete the '${host}' service account in" \
-			"1Password (Developer > Service Accounts), since its token is lost, and rerun.\033[0m" >&2
-		exit 1
-	fi
-	echo -e "✨ \033[1;32mCreated a read-only service account for ${host} on ${vault}.\033[0m"
-fi
+token=$(service_account_token "${host}")
 
 # Shells read the token from ~/.config/op (see .zshenv), and the T3 Code service from its
 # service.env, whose values are literal.
@@ -232,7 +191,7 @@ printf '%s\n' "${token}" | remote sh -c '
 		fi
 	fi
 '
-echo -e "✅ \033[1;32m${host} can read the ${vault} vault.\033[0m"
+echo -e "✅ \033[1;32m${host} can read the Dev vault.\033[0m"
 
 ###############################################################################
 # GitHub CLI                                                                  #
