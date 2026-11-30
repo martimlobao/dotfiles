@@ -17,11 +17,14 @@ Here's a short description of each script in this repository:
 - [`aerials.py`](scripts/aerials.py) download macOS Aerial live wallpapers (callable using
   `aerials`)
 - [`chshell.sh`](scripts/chshell.sh) change shell to zsh
+- [`t3.sh`](scripts/t3.sh) run the [T3 Code](https://t3.codes) server in the background on Linux
 - [`app.py`](scripts/app.py) CLI tool to manage and sync fonts, tools, and apps using Homebrew,
   [`uv`](https://docs.astral.sh/uv/), and the Mac App Store, listed in[`apps.toml`](apps.toml)
 - [`dock.sh`](scripts/dock.sh) configure macOS dock
 - [`local.sh`](scripts/local.sh) final local settings, like configuring git user details and
   registering apps using keys stored in 1Password
+- [`remote.sh`](scripts/remote.sh) bootstrap a machine over SSH and send it its credentials from
+  1Password (callable using `bootstrap <host>`)
 - [`bash_traceback.sh`](bash_traceback.sh) helper script used by other scripts to print a more
   helpful traceback on failure (does nothing by itself)
 

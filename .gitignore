@@ -230,6 +230,3 @@ pyrightconfig.json
 temp/
 *.private
 .git/
-
-# gh writes its token here if ~/.config/gh/hosts.yml is ever symlinked into the repo again
-linkme/.config/gh/hosts.yml

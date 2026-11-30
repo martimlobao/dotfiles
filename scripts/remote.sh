@@ -83,10 +83,11 @@ save_token() {
 # Bootstrap                                                                   #
 ###############################################################################
 echo -e "\n🥾 \033[1;35mBootstrapping ${host} from the ${branch} branch...\033[0m"
-# -y like a local bootstrap, so it uninstalls anything not in apps.toml. -t and bash <(...) keep
-# the terminal for sudo's password; curl | bash would feed it the script.
+# -y like a local bootstrap, so it uninstalls anything not in apps.toml. -t and a downloaded file
+# keep the terminal for sudo's password, where curl | bash would feed it the script. The download
+# is checked first, since bash runs an empty script without complaint.
 # shellcheck disable=SC2029 # The branch is expanded here on purpose.
-ssh -t "${host}" "bash <(curl -fsSL https://raw.githubusercontent.com/martimlobao/dotfiles/main/bootstrap.sh) -b ${branch@Q} -y"
+ssh -t "${host}" "f=\$(mktemp) && curl -fsSL https://raw.githubusercontent.com/martimlobao/dotfiles/main/bootstrap.sh -o \"\$f\" && bash \"\$f\" -b ${branch@Q} -y; s=\$?; rm -f \"\$f\"; exit \$s"
 
 eval "$(op signin --account my.1password.com)"
 
@@ -250,7 +251,7 @@ fi
 # symlinked that file into the repo, so gh would write the token there; replace such a link first.
 printf '%s\n' "${gh_token}" | remote sh -c '
 	set -e
-	PATH="/home/linuxbrew/.linuxbrew/bin:/opt/homebrew/bin:${PATH}"
+	PATH="/home/linuxbrew/.linuxbrew/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
 	if [ -L ~/.config/gh/hosts.yml ]; then
 		rm ~/.config/gh/hosts.yml
 	fi
