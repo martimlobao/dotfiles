@@ -52,9 +52,9 @@ without letting the fixes balloon the change.
 
 ## Stopping
 
-- **Passed**: the pass covers the reviewed SHA only. Push it, and before merging confirm the PR
-  head still matches it. Then report the scores and move on with whatever the user asked for next
-  (merge, deploy, hand back).
+- **Passed**: report the scores and move on with whatever the user asked for next (merge, deploy,
+  hand back). The pass covers the reviewed SHA, plus any trivial change below. When merging, pin
+  that head (`gh pr merge --match-head-commit <sha>`) so a later push cannot slip in.
 - **Not passed after round 3**, or scores that are not converging (new findings each round, or
   reviewers pulling in opposite directions): stop. Do not merge. Bring it to the user for a
   decision.
