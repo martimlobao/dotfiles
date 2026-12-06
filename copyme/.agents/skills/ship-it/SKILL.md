@@ -10,7 +10,7 @@ description: >-
 ## Overview
 
 Create a reviewable GitHub PR from local changes without swallowing unrelated work. Keep the commit
-conventional, the PR body concise, and SSH pushes compatible with 1Password on macOS.
+conventional and the PR body concise.
 
 ## Workflow
 
@@ -62,34 +62,6 @@ Rules:
 - Every bullet description must start lowercase.
 - PR title must match the commit header.
 - PR body must use the same short lowercase bullets unless the user asks for a different body.
-
-## 1Password SSH Pushes
-
-Do not replace SSH push with `gh auth login` just because signing fails. On macOS with 1Password
-SSH agent, sandboxed agent environments can block the agent socket even when the user authorizes
-the prompt.
-
-If `git push` fails with one of these symptoms:
-
-- `sign_and_send_pubkey: signing failed`
-- `communication with agent failed`
-- `Error connecting to agent: Operation not permitted`
-- `Permission denied (publickey)` after an agent/signing error
-
-retry the same plain `git push` command outside the sandbox or with the platform's elevated
-execution mode so OpenSSH can reach the configured `IdentityAgent`. When available, use tool
-escalation such as:
-
-```text
-sandbox_permissions = "require_escalated"
-justification = "Allow git push to run outside the sandbox so SSH can access the 1Password agent socket."
-prefix_rule = ["git", "push"]
-```
-
-For diagnosis, run `ssh -G git@github.com` to confirm `identityagent` points at the 1Password
-socket, and run `ssh -T git@github.com` outside the sandbox if authentication still fails. If it
-still fails outside the sandbox, report the exact command and stderr instead of changing remotes or
-auth methods.
 
 ## PR Creation
 
