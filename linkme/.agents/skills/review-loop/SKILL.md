@@ -52,13 +52,14 @@ without letting the fixes balloon the change.
 
 ## Stopping
 
-- **Passed**: report the scores and move on with whatever the user asked for next (merge, deploy,
-  hand back).
+- **Passed**: the pass covers the reviewed SHA only. Push it, and before merging confirm the PR
+  head still matches it. Then report the scores and move on with whatever the user asked for next
+  (merge, deploy, hand back).
 - **Not passed after round 3**, or scores that are not converging (new findings each round, or
   reviewers pulling in opposite directions): stop. Do not merge. Bring it to the user for a
   decision.
 - A trivial change after approval (copy, a one-line fix) does not need a new round. Say what
-  changed and that you skipped re-review.
+  changed and that you skipped re-review. Any other change needs a new round on its head.
 
 ## Reviewer brief
 
