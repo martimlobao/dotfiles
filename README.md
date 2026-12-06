@@ -101,7 +101,7 @@ Then sign in to the agents on the host once (`claude auth login`, `codex login -
 - `op://Private/GitHub/email` and `op://Private/GitHub/username` to configure git and push to
   GitHub
 - `op://Private/GitHub SSH Commit Signing Key/public key` to configure SSH commit signing
-- `op://Private/Agent SSH Key/private key` to fetch from and push to GitHub, and sign agents' commits
+- `op://Private/Agent SSH Key/private key` to push to GitHub and sign agents' commits
 - `op://Private/iStat Menus 6/registered email` and `op://Private/iStat Menus 6/license key` to
   register iStat Menus 6
 - `op://Private/Charles/registered name` and `op://Private/Charles/license key` to register Charles
