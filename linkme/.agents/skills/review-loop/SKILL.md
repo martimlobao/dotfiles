@@ -2,13 +2,13 @@
 name: review-loop
 description: >-
   Use only when the user explicitly asks for a Fable and Astra review, a review loop, or graded
-  reviews until 8/10. Alternates graded reviews between Astra and Fable (up to 6 in total), triages
+  reviews until 8/10. Alternates graded reviews between Astra and Fable (up to 10 in total), triages
   and fixes findings after each one, and escalates design decisions to the user.
 ---
 
 # Review Loop
 
-Get a change to at least 8/10 from two independent reviewers, Fable and Astra, in at most 6
+Get a change to at least 8/10 from two independent reviewers, Fable and Astra, in at most 10
 reviews, without letting the fixes balloon the change.
 
 Reviews run one at a time, alternating between the reviewers, so each sees the other's fixes
@@ -69,7 +69,7 @@ the other catches up, then both must score 8 or more on the latest head.
   move on with whatever the user asked for next (merge, deploy, hand back). The pass covers that
   head, plus any trivial change below. When merging, pin that head
   (`gh pr merge --match-head-commit <sha>`) so a later push cannot slip in.
-- **Not passed after 6 reviews**, or scores that are not converging (new findings each review, or
+- **Not passed after 10 reviews**, or scores that are not converging (new findings each review, or
   reviewers pulling in opposite directions): stop. Do not merge. Bring it to the user for a
   decision.
 - A trivial change after approval (copy, a one-line fix) does not need a new review. Say what
