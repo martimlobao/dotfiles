@@ -13,7 +13,7 @@ reviews, without letting the fixes balloon the change.
 
 Reviews run one at a time, alternating between the reviewers, so each sees the other's fixes
 instead of both raising the same findings in parallel. A reviewer who has reached 8 sits out while
-the other catches up, then both must score 8 or more on the same head.
+the other catches up, then both must score 8 or more on the latest head.
 
 ## Setup
 
@@ -28,7 +28,7 @@ the other catches up, then both must score 8 or more on the same head.
 
 1. **Pick the reviewer.** Track each reviewer's latest score and the head it was given on. A
    reviewer with no score yet counts as below 8.
-    - Both at 8 or more on the same head: passed. Stop looping.
+    - Both at 8 or more on the latest head: passed. Stop looping.
     - Both at 8 or more on different heads: ask the one whose score is on the older head, to
       confirm the later fixes.
     - Exactly one below 8: ask that one again. The other sits out until it is needed for the final
@@ -65,7 +65,7 @@ the other catches up, then both must score 8 or more on the same head.
 
 ## Stopping
 
-- **Passed**: both reviewers' latest scores are 8 or more on the same head. Report the scores and
+- **Passed**: both reviewers' latest scores are 8 or more on the latest head. Report the scores and
   move on with whatever the user asked for next (merge, deploy, hand back). The pass covers that
   head, plus any trivial change below. When merging, pin that head
   (`gh pr merge --match-head-commit <sha>`) so a later push cannot slip in.
