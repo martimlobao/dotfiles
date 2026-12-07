@@ -29,7 +29,7 @@ the other catches up, then both must score 8 or more on the latest head.
 1. **Pick the reviewer.** Track each reviewer's latest score and the head it was given on. A
    reviewer with no score yet counts as below 8.
     - Both at 8 or more on the latest head: passed. Stop looping.
-    - Both at 8 or more on different heads: ask the one whose score is on the older head, to
+    - Both at 8 or more, but not both on the latest head: ask whoever did not review last, to
       confirm the later fixes.
     - Exactly one below 8: ask that one again. The other sits out until it is needed for the final
       confirmation.
