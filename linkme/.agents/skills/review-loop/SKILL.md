@@ -52,7 +52,8 @@ the other catches up, then both must score 8 or more on the latest head.
 3. **Triage.** Verify every finding against the code yourself before acting. Put each into one
    bucket:
     - **Fix**: a real defect in scope. Fix it.
-    - **Out of scope**: real, but belongs elsewhere. Do not fix; list it as a follow-up.
+    - **Out of scope**: real, but belongs elsewhere. Do not fix; list it as a follow-up. If it is a
+      blocker or major, it still caps the score, so treat it as Ask instead.
     - **Dismiss**: not real, or not worth the code it would add. Write down why.
     - **Ask**: a product or design decision, not a fix. Bring it to the user with the options and
       your recommendation, and wait for their answer before fixing anything it touches.
@@ -113,9 +114,9 @@ Grade each criterion 0-10:
 - Efficiency: as few lines of code as the job needs; no duplication or needless abstraction.
 - Design: simple, consistent with the codebase, easy to read and change.
 
-The overall score is your judgment, not an average, with one rule: 8 or more means no open blocker
-or major finding; any open blocker or major caps it at 7. A finding that would add more code than
-its risk justifies is a nit, not a blocker.
+The overall score is your judgment, not an average. Any open blocker or major caps it at 7. Having
+none is required for 8 but not enough: sloppy code or many smaller issues can still score 7 or
+less. A finding that would add more code than its risk justifies is a nit, not a blocker.
 
 If the approach itself is wrong, so that no amount of fixing would earn an 8 (for example, it
 stores secrets in plaintext or fights the codebase's architecture), reject it instead of grading
@@ -131,7 +132,7 @@ If reject:
 WHY: why this approach cannot reach 8, however it is fixed
 ALTERNATIVES: approaches that would meet the goal, with their trade-offs
 If grade:
-SCORE: <overall 0-10>   (8 or more means no open blocker or major)
+SCORE: <overall 0-10>   (8 or more requires no open blocker or major)
 GRADES: requirements <n>, correctness <n>, edge cases <n>, security <n>, scope <n>,
 efficiency <n>, design <n>
 SUMMARY: <2-4 sentences>
