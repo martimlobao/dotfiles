@@ -2,14 +2,18 @@
 name: review-loop
 description: >-
   Use only when the user explicitly asks for a Fable and Astra review, a review loop, or graded
-  reviews until 8/10. Runs up to 3 rounds of parallel graded reviews, triages and fixes findings
-  between rounds, and escalates design decisions to the user.
+  reviews until 8/10. Alternates graded reviews between Astra and Fable (up to 6 in total), triages
+  and fixes findings after each one, and escalates design decisions to the user.
 ---
 
 # Review Loop
 
-Get a change to at least 8/10 from two independent reviewers, Fable and Astra, in at most 3 rounds,
-without letting the fixes balloon the change.
+Get a change to at least 8/10 from two independent reviewers, Fable and Astra, in at most 6
+reviews, without letting the fixes balloon the change.
+
+Reviews run one at a time, alternating between the reviewers, so each sees the other's fixes
+instead of both raising the same findings in parallel. A reviewer who has reached 8 sits out while
+the other catches up, then both must score 8 or more on the same head.
 
 ## Setup
 
@@ -20,20 +24,28 @@ without letting the fixes balloon the change.
    anything settled in conversation. Reviewers judge "meets requirements" against this, so write it
    down plainly, including what is deliberately out of scope.
 
-## Each round
+## Each review
 
-1. **Review.** Start both reviewers in parallel, each as a new `delegate_task` with
-   `role: "review"` and `isolation: "worktree"`:
-    - Fable: `{"providerInstanceId": "claudeAgent", "model": "claude-fable-5-2"}`
+1. **Pick the reviewer.** Track each reviewer's latest score and the head it was given on. A
+   reviewer with no score yet counts as below 8.
+    - Both at 8 or more on the same head: passed. Stop looping.
+    - Both at 8 or more on different heads: ask the one whose score is on the older head, to
+      confirm the later fixes.
+    - Exactly one below 8: ask that one again. The other sits out until it is needed for the final
+      confirmation.
+    - Both below 8: ask whoever did not review last. Astra goes first.
+
+2. **Review.** Start the reviewer as a new `delegate_task` with `role: "review"` and
+   `isolation: "worktree"`:
     - Astra: `{"providerInstanceId": "codex", "model": "gpt-6.2-astra"}`
+    - Fable: `{"providerInstanceId": "claudeAgent", "model": "claude-fable-5-2"}`
 
-   If either is unavailable, say so and stop. Do not substitute another model or review it
-   yourself. Use the brief below. From round 2 on, also give each reviewer the history: every
+   If it is unavailable, say so and stop. Do not substitute another model or review it yourself.
+   Use the brief below. From the second review on, also give the history from both reviewers: every
    earlier score, each finding and what happened to it (fixed, with the commit, or dismissed, with
-   the reason). Ask them to confirm the fixes hold and to contest any dismissal they disagree with.
-
-2. **Gate.** The change passes when both reviewers give an overall score of 8 or more. The
-   criterion grades guide the fixes; they are not separate gates. If it passes, stop looping.
+   the reason). Ask them to confirm the fixes hold, to contest any dismissal they disagree with,
+   and not to repeat findings already handled. The criterion grades guide the fixes; only the
+   overall score gates.
 
 3. **Triage.** Verify every finding against the code yourself before acting. Put each into one
    bucket:
@@ -48,18 +60,20 @@ without letting the fixes balloon the change.
 
 4. **Fix.** Make small fixes yourself. Hand larger ones to a cheaper capable model (Opus) with the
    verified findings, then check its diff. Run the repo's checks, commit, and note the new head SHA
-   for the next round.
+   for the next review. Fixing even nits after an 8 moves the head, so that score is no longer on
+   the latest head.
 
 ## Stopping
 
-- **Passed**: report the scores and move on with whatever the user asked for next (merge, deploy,
-  hand back). The pass covers the reviewed SHA, plus any trivial change below. When merging, pin
-  that head (`gh pr merge --match-head-commit <sha>`) so a later push cannot slip in.
-- **Not passed after round 3**, or scores that are not converging (new findings each round, or
+- **Passed**: both reviewers' latest scores are 8 or more on the same head. Report the scores and
+  move on with whatever the user asked for next (merge, deploy, hand back). The pass covers that
+  head, plus any trivial change below. When merging, pin that head
+  (`gh pr merge --match-head-commit <sha>`) so a later push cannot slip in.
+- **Not passed after 6 reviews**, or scores that are not converging (new findings each review, or
   reviewers pulling in opposite directions): stop. Do not merge. Bring it to the user for a
   decision.
-- A trivial change after approval (copy, a one-line fix) does not need a new round. Say what
-  changed and that you skipped re-review. Any other change needs a new round on its head.
+- A trivial change after approval (copy, a one-line fix) does not need a new review. Say what
+  changed and that you skipped re-review. Any other change needs a new review on its head.
 
 ## Reviewer brief
 
@@ -91,7 +105,8 @@ Grade each criterion 0-10:
 The overall score is your judgment, not an average. A finding that would add more code than its
 risk justifies is a nit, not a blocker.
 
-[Round 2+: history of earlier scores, findings and their outcomes.]
+[After the first review: history of earlier scores from both reviewers, findings and their
+outcomes. Review the whole change, not only the latest fixes.]
 
 Output exactly:
 SCORE: <overall 0-10>   (8 or more means mergeable as is or with only nits)
@@ -105,7 +120,8 @@ TO REACH 8: the findings that must be fixed for you to score it 8 or more.
 
 ## Report
 
-After each round, a short table: reviewer, overall score, lowest criterion. When the loop ends:
+After each review, a short table with one row per review so far: reviewer, head, overall score,
+lowest criterion. When the loop ends:
 
 - final scores from both reviewers
 - what was fixed, what was dismissed and why, follow-ups left out of scope
