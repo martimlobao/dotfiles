@@ -120,9 +120,17 @@ TO REACH 8: the findings that must be fixed for you to score it 8 or more.
 
 ## Report
 
-After each review, a short table with one row per review so far: reviewer, head, overall score,
-lowest criterion. When the loop ends:
+After each review, a table with one row per review so far and a column for every grade:
 
-- final scores from both reviewers
+```text
+| # | Reviewer | Head    | Overall | Req | Corr | Edge | Sec | Scope | Eff | Design |
+| - | -------- | ------- | ------- | --- | ---- | ---- | --- | ----- | --- | ------ |
+| 1 | Astra    | abc1234 | 6       | 8   | 6    | 5    | 9   | 7     | 6   | 7      |
+| 2 | Fable    | def5678 | 8       | 9   | 8    | 7    | 9   | 8     | 8   | 8      |
+```
+
+When the loop ends:
+
+- the final table
 - what was fixed, what was dismissed and why, follow-ups left out of scope
 - any open decision for the user
