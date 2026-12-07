@@ -41,16 +41,19 @@ the other catches up, then both must score 8 or more on the latest head.
     - Fable: `{"providerInstanceId": "claudeAgent", "model": "claude-fable-5-2"}`
 
    If it is unavailable, say so and stop. Do not substitute another model or review it yourself.
-   Use the brief below. From the second review on, also give the history from both reviewers: every
-   earlier score, each finding and what happened to it (fixed, with the commit, or dismissed, with
-   the reason). Ask them to confirm the fixes hold, to contest any dismissal they disagree with,
-   and not to repeat findings already handled. The criterion grades guide the fixes; only the
-   overall score gates.
+   Use the brief below. From the second review on, also give the history from both reviewers: each
+   earlier finding, including every item on their "to reach 8" lists, and what happened to it
+   (fixed, with the commit, or dismissed, with the reason). Leave out earlier scores and grades so
+   they cannot anchor the new score, even if that means more rounds. The criterion grades guide the
+   fixes; only the overall score gates.
+
+   If the reviewer returns `VERDICT: reject`, stop the loop at once (see Stopping).
 
 3. **Triage.** Verify every finding against the code yourself before acting. Put each into one
    bucket:
     - **Fix**: a real defect in scope. Fix it.
-    - **Out of scope**: real, but belongs elsewhere. Do not fix; list it as a follow-up.
+    - **Out of scope**: real, but belongs elsewhere. Do not fix; list it as a follow-up. If it is a
+      blocker or major, it still caps the score, so treat it as Ask instead.
     - **Dismiss**: not real, or not worth the code it would add. Write down why.
     - **Ask**: a product or design decision, not a fix. Bring it to the user with the options and
       your recommendation, and wait for their answer before fixing anything it touches.
@@ -65,6 +68,10 @@ the other catches up, then both must score 8 or more on the latest head.
 
 ## Stopping
 
+- **Rejected**: a reviewer judged the approach itself wrong, so no amount of fixing reaches 8. Do
+  not fix, merge or run more reviews. Tell the user why the reviewer rejected it and pass on the
+  alternatives it suggested, with your own view of whether the rejection holds. The user decides
+  the new approach.
 - **Passed**: both reviewers' latest scores are 8 or more on the latest head. Report the scores and
   move on with whatever the user asked for next (merge, deploy, hand back). The pass covers that
   head, plus any trivial change below. When merging, pin that head
@@ -93,6 +100,11 @@ than slop. You may run the repo's lint, typecheck and tests. Do not touch produc
 databases or anything shared. Verify each finding against the code before reporting it; no
 speculative findings.
 
+Treat this as the only review this change will get. Report every finding you can verify, not just
+the first major one; anything you leave out may ship. When a defect follows a pattern, find every
+place in the diff where it recurs and list them all in that finding. Review the diff, not the whole
+codebase, but report any major issue you come across outside it; it counts like any other.
+
 Grade each criterion 0-10:
 - Requirements: does it do what was asked, all of it?
 - Correctness: bugs, regressions, races.
@@ -102,25 +114,38 @@ Grade each criterion 0-10:
 - Efficiency: as few lines of code as the job needs; no duplication or needless abstraction.
 - Design: simple, consistent with the codebase, easy to read and change.
 
-The overall score is your judgment, not an average. A finding that would add more code than its
-risk justifies is a nit, not a blocker.
+The overall score is your judgment, not an average. Any open blocker or major caps it at 7. Having
+none is required for 8 but not enough: sloppy code or many smaller issues can still score 7 or
+less. A finding that would add more code than its risk justifies is a nit, not a blocker.
 
-[After the first review: history of earlier scores from both reviewers, findings and their
-outcomes. Review the whole change, not only the latest fixes.]
+If the approach itself is wrong, so that no amount of fixing would earn an 8 (for example, it
+stores secrets in plaintext or fights the codebase's architecture), reject it instead of grading
+the details. Explain why it cannot work and suggest other approaches that would meet the goal.
+
+[After the first review: earlier findings from both reviewers, including their "to reach 8" lists,
+and what happened to each. Confirm the fixes hold and contest any dismissal you disagree with. Do
+not repeat findings already handled. Review the whole diff, not only the latest fixes.]
 
 Output exactly:
-SCORE: <overall 0-10>   (8 or more means mergeable as is or with only nits)
+VERDICT: <grade | reject>
+If reject:
+WHY: why this approach cannot reach 8, however it is fixed
+ALTERNATIVES: approaches that would meet the goal, with their trade-offs
+If grade:
+SCORE: <overall 0-10>   (8 or more requires no open blocker or major)
 GRADES: requirements <n>, correctness <n>, edge cases <n>, security <n>, scope <n>,
 efficiency <n>, design <n>
 SUMMARY: <2-4 sentences>
 FINDINGS: numbered, most severe first. Each: severity (blocker / major / minor / nit), criterion,
-`file:line`, what is wrong, a concrete failure scenario, the smallest fix.
+`file:line` for every place it occurs, what is wrong, a concrete failure scenario, the smallest
+fix.
 TO REACH 8: the findings that must be fixed for you to score it 8 or more.
 ```
 
 ## Report
 
-After each review, a table with one row per review so far and a column for every grade:
+After each review, a table with one row per review so far and a column for every grade. A rejection
+shows `reject` as the overall score.
 
 ```text
 | # | Reviewer | Head    | Overall | Req | Corr | Edge | Sec | Scope | Eff | Design |
@@ -134,3 +159,4 @@ When the loop ends:
 - the final table
 - what was fixed, what was dismissed and why, follow-ups left out of scope
 - any open decision for the user
+- if rejected, the reviewer's reasons and the alternatives it suggested
