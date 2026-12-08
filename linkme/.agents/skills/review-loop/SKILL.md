@@ -72,10 +72,11 @@ the other catches up, then both must hold a current score of 8 or more.
   not fix, merge or run more reviews. Tell the user why the reviewer rejected it and pass on the
   alternatives it suggested, with your own view of whether the rejection holds. The user decides
   the new approach.
-- **Passed**: both reviewers' latest scores are 8 or more and current. Push once, now, then report
-  the scores, list any minor fixes made after a reviewer scored, and move on with whatever the user
-  asked for next (merge, deploy, hand back). When merging, pin the pushed head
-  (`gh pr merge --match-head-commit <sha>`) so a later push cannot slip in.
+- **Passed**: both reviewers' latest scores are 8 or more and current. If the work goes to a remote
+  branch or PR, push once, now. Report the scores, list any minor fixes made after a reviewer
+  scored, and move on with whatever the user asked for next (merge, deploy, hand back). CI runs
+  only on this push, so wait for it to pass before merging or deploying. When merging, pin the
+  pushed head (`gh pr merge --match-head-commit <sha>`) so a later push cannot slip in.
 - **Not passed after 10 reviews**, or scores that are not converging (new findings each review, or
   reviewers pulling in opposite directions): stop. Do not push or merge. Bring it to the user for a
   decision.
