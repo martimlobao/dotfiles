@@ -13,7 +13,7 @@ reviews, without letting the fixes balloon the change.
 
 Reviews run one at a time, alternating between the reviewers, so each sees the other's fixes
 instead of both raising the same findings in parallel. A reviewer who has reached 8 sits out while
-the other catches up, then both must score 8 or more on the latest head.
+the other catches up, then both must hold a current score of 8 or more.
 
 ## Setup
 
@@ -27,10 +27,10 @@ the other catches up, then both must score 8 or more on the latest head.
 ## Each review
 
 1. **Pick the reviewer.** Track each reviewer's latest score and the head it was given on. A
-   reviewer with no score yet counts as below 8.
-    - Both at 8 or more on the latest head: passed. Stop looping.
-    - Both at 8 or more, but not both on the latest head: ask whoever did not review last, to
-      confirm the later fixes.
+   reviewer with no score yet counts as below 8. A score stays current while every commit since its
+   head only fixes minor findings or nits; any larger change makes it stale.
+    - Both at 8 or more and current: passed. Stop looping.
+    - Both at 8 or more, but one is stale: ask that one again, to confirm the later fixes.
     - Exactly one below 8: ask that one again. The other sits out until it is needed for the final
       confirmation.
     - Both below 8: ask whoever did not review last. Astra goes first.
@@ -62,9 +62,9 @@ the other catches up, then both must score 8 or more on the latest head.
    scope and efficiency bar the reviewers apply.
 
 4. **Fix.** Make small fixes yourself. Hand larger ones to a cheaper capable model (Opus) with the
-   verified findings, then check its diff. Run the repo's checks, commit, and note the new head SHA
-   for the next review. Fixing even nits after an 8 moves the head, so that score is no longer on
-   the latest head.
+   verified findings, then check its diff. Run the repo's checks locally, commit, and note the new
+   head SHA for the next review. Do not push: reviewers read local commits, and every push burns CI
+   minutes.
 
 ## Stopping
 
@@ -72,15 +72,14 @@ the other catches up, then both must score 8 or more on the latest head.
   not fix, merge or run more reviews. Tell the user why the reviewer rejected it and pass on the
   alternatives it suggested, with your own view of whether the rejection holds. The user decides
   the new approach.
-- **Passed**: both reviewers' latest scores are 8 or more on the latest head. Report the scores and
-  move on with whatever the user asked for next (merge, deploy, hand back). The pass covers that
-  head, plus any trivial change below. When merging, pin that head
-  (`gh pr merge --match-head-commit <sha>`) so a later push cannot slip in.
+- **Passed**: both reviewers' latest scores are 8 or more and current. If the work goes to a remote
+  branch or PR, push once, now. Report the scores, list any minor fixes made after a reviewer
+  scored, and move on with whatever the user asked for next (merge, deploy, hand back). CI runs
+  only on this push, so wait for it to pass before merging or deploying. When merging, pin the
+  pushed head (`gh pr merge --match-head-commit <sha>`) so a later push cannot slip in.
 - **Not passed after 10 reviews**, or scores that are not converging (new findings each review, or
-  reviewers pulling in opposite directions): stop. Do not merge. Bring it to the user for a
+  reviewers pulling in opposite directions): stop. Do not push or merge. Bring it to the user for a
   decision.
-- A trivial change after approval (copy, a one-line fix) does not need a new review. Say what
-  changed and that you skipped re-review. Any other change needs a new review on its head.
 
 ## Reviewer brief
 
@@ -89,8 +88,8 @@ touched.
 
 ```text
 Review [PR <url> | branch <name>] in [repo] (base [base], head [sha]). This is a read-only review:
-do not edit, commit, push, comment on GitHub or approve. Check out the head on a detached HEAD and
-review `git diff [base]...HEAD`.
+do not edit, commit, push, comment on GitHub or approve. The head is a local commit that may be
+ahead of the remote; check out [sha] on a detached HEAD and review `git diff [base]...HEAD`.
 
 What the change is for: [requirements, including what is deliberately out of scope].
 
