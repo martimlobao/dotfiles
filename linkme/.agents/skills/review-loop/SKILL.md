@@ -62,9 +62,10 @@ the other catches up, then both must score 8 or more on the latest head.
    scope and efficiency bar the reviewers apply.
 
 4. **Fix.** Make small fixes yourself. Hand larger ones to a cheaper capable model (Opus) with the
-   verified findings, then check its diff. Run the repo's checks, commit, and note the new head SHA
-   for the next review. Fixing even nits after an 8 moves the head, so that score is no longer on
-   the latest head.
+   verified findings, then check its diff. Run the repo's checks locally, commit, and note the new
+   head SHA for the next review. Do not push: reviewers read local commits, and every push burns CI
+   minutes. Fixing even nits after an 8 moves the head, so that score is no longer on the latest
+   head.
 
 ## Stopping
 
@@ -72,12 +73,12 @@ the other catches up, then both must score 8 or more on the latest head.
   not fix, merge or run more reviews. Tell the user why the reviewer rejected it and pass on the
   alternatives it suggested, with your own view of whether the rejection holds. The user decides
   the new approach.
-- **Passed**: both reviewers' latest scores are 8 or more on the latest head. Report the scores and
-  move on with whatever the user asked for next (merge, deploy, hand back). The pass covers that
-  head, plus any trivial change below. When merging, pin that head
+- **Passed**: both reviewers' latest scores are 8 or more on the latest head. Push once, now, then
+  report the scores and move on with whatever the user asked for next (merge, deploy, hand back).
+  The pass covers that head, plus any trivial change below. When merging, pin that head
   (`gh pr merge --match-head-commit <sha>`) so a later push cannot slip in.
 - **Not passed after 10 reviews**, or scores that are not converging (new findings each review, or
-  reviewers pulling in opposite directions): stop. Do not merge. Bring it to the user for a
+  reviewers pulling in opposite directions): stop. Do not push or merge. Bring it to the user for a
   decision.
 - A trivial change after approval (copy, a one-line fix) does not need a new review. Say what
   changed and that you skipped re-review. Any other change needs a new review on its head.
@@ -89,8 +90,8 @@ touched.
 
 ```text
 Review [PR <url> | branch <name>] in [repo] (base [base], head [sha]). This is a read-only review:
-do not edit, commit, push, comment on GitHub or approve. Check out the head on a detached HEAD and
-review `git diff [base]...HEAD`.
+do not edit, commit, push, comment on GitHub or approve. The head is a local commit that may be
+ahead of the remote; check out [sha] on a detached HEAD and review `git diff [base]...HEAD`.
 
 What the change is for: [requirements, including what is deliberately out of scope].
 
