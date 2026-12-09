@@ -38,10 +38,22 @@ I wanted to share some of my preferences here so we can be more aligned as we wo
   of requiring changes everywhere.
 - If your TS code looks like a Python dev wrote it, it is bad TS code.
 - Avoid one-line functions that are just casting wrappers.
-- If not already specified in project, I generally like to use the following tech: Convex,
-  Tailwind, React, Vite, pnpm (or bun).
-- When uncertain, prefer: Tailwind, TypeScript, Bun, React, Convex, Clerk, Vercel.
+- If not already specified in project, I generally like to use the following tech: Tailwind, React,
+  Vite, pnpm (or bun).
 - Focus on checking commands like `bun run typecheck`, `bun run lint`, etc.
+
+### Coding preferences (Data and schemas)
+
+- Use a relational, normalized schema by default: real tables, typed columns, primary and foreign
+  keys, constraints.
+- Never store data as a JSON blob (`json`/`jsonb`, text columns of serialized JSON, a generic
+  key/value table) unless there is a strong reason: raw ingested payloads kept for audit or replay,
+  or attributes that are truly schemaless. Whenever you use one, say so explicitly and explain why.
+- The exception is a throwaway prototype that we have both agreed is not meant to be built on. Say
+  up front that it is one. Anything we intend to build on gets a proper schema from day one.
+- Before writing any code that touches the database, propose the data model (which database and
+  why, tables, columns, keys, indexes, and the DDL or schema definition) along with the design
+  decisions behind it, and wait for my approval. The same applies to later schema changes.
 
 ## Questions are read-only
 
