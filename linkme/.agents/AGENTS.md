@@ -82,8 +82,8 @@ Taste covers UI/UX, code quality, API design, and copy.
 | model         | cost efficiency | intelligence | taste |
 | ------------- | --------------- | ------------ | ----- |
 | gpt-6-luna    | 10              | 3            | 2     |
-| gpt-6.1-terra | 7               | 5            | 5     |
-| gpt-6.2-sol   | 8               | 7            | 7     |
+| gpt-6.1-terra | 6               | 5            | 5     |
+| gpt-6.2-sol   | 5               | 7            | 7     |
 | gpt-6.2-astra | 2               | 9            | 8     |
 | sonnet-5.5    | 9               | 4            | 5     |
 | opus-5.5      | 8               | 8            | 8     |
@@ -97,6 +97,8 @@ How to apply:
 - Don't let cost prevent you from using the right model for the job. Instead, take advantage of
   cheaper options to get more information and try things before moving the work to a more expensive
   option.
+- For anything that requires visual design, have a bias against gpt models and in favor of Claude
+  models.
 
 ## Blast radius
 
