@@ -28,14 +28,14 @@ function dotlink() {
 	fi
 
 	if ! {
-		find "${linkme_root}" \( -type f -o -type l \) -not -name '.DS_Store' -not -path "${skills_root}/*/*" -print0
-		find "${skills_root}" -mindepth 1 -maxdepth 1 -type d -print0
+		find "${linkme_root}" \( -type f -o -type l \) -not -name '.DS_Store' -not -path "${skills_root}/*/*" -print0 &&
+			find "${skills_root}" -mindepth 1 -maxdepth 1 -type d -print0
 	} |
 		while IFS= read -r -d '' file; do
 			relative_file="${file#"${linkme_root}/"}"
+			# ln can't replace a real directory (e.g. a skill folder from older syncs), so drop it.
 			if [[ -d ${HOME}/${relative_file} && ! -L ${HOME}/${relative_file} ]]; then
-				echo -e "❌ \033[1;31m~/${relative_file} is a real directory; remove it to link it.\033[0m" >&2
-				exit 1
+				rm -rf "${HOME:?}/${relative_file}" || exit 1
 			fi
 			echo -e "\033[1;32m✅ Linked linkme/${relative_file} -> ~/${relative_file}\033[0m"
 			ln -fvns "${linkme_root}/${relative_file}" "${HOME}/${relative_file}" 1>/dev/null || exit 1
