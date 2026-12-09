@@ -14,8 +14,11 @@ set -o pipefail
 
 function dotlink() {
 	local linkme_root="${root}/linkme"
+	# Skill folders are linked whole: Codex ignores a SKILL.md that is itself a symlink, but
+	# follows symlinked skill folders.
+	local skills_root="${linkme_root}/.agents/skills"
 
-	if ! find "${linkme_root}" -mindepth 1 -type d -print0 |
+	if ! find "${linkme_root}" -mindepth 1 -type d -not -path "${skills_root}/*" -print0 |
 		while IFS= read -r -d '' dir; do
 			relative_dir="${dir#"${linkme_root}/"}"
 			mkdir -p "${HOME}/${relative_dir}" || exit 1
@@ -24,9 +27,16 @@ function dotlink() {
 		return 1
 	fi
 
-	if ! find "${linkme_root}" \( -type f -o -type l \) -not -name '.DS_Store' -print0 |
+	if ! {
+		find "${linkme_root}" \( -type f -o -type l \) -not -name '.DS_Store' -not -path "${skills_root}/*/*" -print0 &&
+			find "${skills_root}" -mindepth 1 -maxdepth 1 -type d -print0
+	} |
 		while IFS= read -r -d '' file; do
 			relative_file="${file#"${linkme_root}/"}"
+			# ln can't replace a real directory (e.g. a skill folder from older syncs), so drop it.
+			if [[ -d ${HOME}/${relative_file} && ! -L ${HOME}/${relative_file} ]]; then
+				rm -rf "${HOME:?}/${relative_file}" || exit 1
+			fi
 			echo -e "\033[1;32m✅ Linked linkme/${relative_file} -> ~/${relative_file}\033[0m"
 			ln -fvns "${linkme_root}/${relative_file}" "${HOME}/${relative_file}" 1>/dev/null || exit 1
 		done; then
