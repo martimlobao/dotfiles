@@ -151,6 +151,7 @@ yt-dlp = "uv"  # Feature-rich command-line audio/video downloader
 
 [documents]
 basictex = "cask"  # Compact TeX distribution as alternative to the full TeX Live / MacTeX
+ghostscript = "formula"  # Interpreter for PostScript and PDF
 latexindent = "formula"  # Add indentation to LaTeX files
 leaf-markdown-viewer = "formula"  # Terminal Markdown previewer with a GUI-like experience
 pandoc = "formula"  # Swiss-army knife of markup format conversion

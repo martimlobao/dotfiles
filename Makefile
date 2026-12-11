@@ -36,7 +36,7 @@ lint-jsort:
 	PATH="$(PWD)/temp/.bin:$$PATH" bash -lc '. linkme/.functions; jsort --sort-arrays check'
 
 # lint-oxipng:
-# 	oxipng -o 4 --strip safe ./**/*.png
+# 	oxipng-py -o 4 --strip safe ./**/*.png
 
 lint-ruff:
 	uvx ruff check
