@@ -35,8 +35,10 @@ lint-jsort:
 	fi
 	PATH="$(PWD)/temp/.bin:$$PATH" bash -lc '. linkme/.functions; jsort --sort-arrays check'
 
-# lint-oxipng:
-# 	oxipng-py -o 4 --strip safe ./**/*.png
+# Optimizes tracked PNGs in place, then fails if any of them changed.
+lint-oxipng:
+	uvx --from oxipng-pybind oxipng-py -q -o 4 --strip safe $(shell git ls-files '*.png')
+	git diff --quiet -- '*.png'
 
 lint-ruff:
 	uvx ruff check
