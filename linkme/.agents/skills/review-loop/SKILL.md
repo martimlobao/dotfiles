@@ -61,10 +61,10 @@ the other catches up, then both must hold a current score of 8 or more.
    Prefer the smallest fix. A fix that adds more code than the problem deserves fails the same
    scope and efficiency bar the reviewers apply.
 
-4. **Fix.** Make small fixes yourself. Hand larger ones to a cheaper capable model (Opus) with the
-   verified findings, then check its diff. Run the repo's checks locally, commit, and note the new
-   head SHA for the next review. Do not push: reviewers read local commits, and every push burns CI
-   minutes.
+4. **Fix.** Make small fixes yourself. For larger fixes, give the verified findings to a cheaper
+   capable model other than Sol or Opus, then check its diff. Run the repo's checks locally,
+   commit, and note the new head SHA for the next review. Do not push: reviewers read local
+   commits, and every push burns CI minutes.
 
 ## Stopping
 
