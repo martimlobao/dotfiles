@@ -28,7 +28,7 @@ function dotlink() {
 	fi
 
 	if ! {
-		find "${linkme_root}" \( -type f -o -type l \) -not -name '.DS_Store' -not -path "${skills_root}/*/*" -print0 &&
+		find "${linkme_root}" -type f -not -name '.DS_Store' -not -path "${skills_root}/*/*" -print0 &&
 			find "${skills_root}" -mindepth 1 -maxdepth 1 -type d -print0
 	} |
 		while IFS= read -r -d '' file; do
@@ -41,6 +41,22 @@ function dotlink() {
 			ln -fvns "${linkme_root}/${relative_file}" "${HOME}/${relative_file}" 1>/dev/null || exit 1
 		done; then
 		echo -e "❌ \033[1;31mFailed to link files from linkme/.\033[0m" >&2
+		return 1
+	fi
+
+	# Symlinks in linkme/ are recreated as-is, so a relative link like ~/.codex/skills ->
+	# ../.agents/skills resolves inside $HOME rather than inside the repo.
+	if ! find "${linkme_root}" -type l -not -path "${skills_root}/*/*" -print0 |
+		while IFS= read -r -d '' link; do
+			relative_link="${link#"${linkme_root}/"}"
+			if [[ -d ${HOME}/${relative_link} && ! -L ${HOME}/${relative_link} ]]; then
+				echo -e "❌ \033[1;31m~/${relative_link} is a real directory; move its contents and remove it.\033[0m" >&2
+				exit 1
+			fi
+			echo -e "\033[1;32m✅ Linked ~/${relative_link} -> $(readlink "${link}")\033[0m"
+			ln -fvns "$(readlink "${link}")" "${HOME}/${relative_link}" 1>/dev/null || exit 1
+		done; then
+		echo -e "❌ \033[1;31mFailed to recreate symlinks from linkme/.\033[0m" >&2
 		return 1
 	fi
 }
