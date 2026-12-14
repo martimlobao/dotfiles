@@ -2,20 +2,23 @@
 name: review-loop
 description: >-
   Use only when the user explicitly asks for an Opus and Sol review, a review loop, or graded
-  reviews until 8/10. Alternates graded reviews between Sol and Opus (up to 10 in total), triages
+  reviews until 8/10. Alternates graded reviews between Sol and Opus (up to 10 by default), triages
   and fixes findings after each one, and escalates design decisions to the user.
 ---
 
 # Review Loop
 
-Get a change to at least 8/10 from two independent reviewers, Opus and Sol, in at most 10 reviews,
-without letting the fixes balloon the change.
+Get a change to at least 8/10 from two independent reviewers, Opus and Sol, without letting the
+fixes balloon the change.
 
 Reviews run one at a time, alternating between the reviewers, so each sees the other's fixes
 instead of both raising the same findings in parallel. A reviewer who has reached 8 sits out while
 the other catches up, then both must hold a current score of 8 or more.
 
 ## Setup
+
+Use the user's round limit if specified, otherwise use 10. Each completed review counts as one
+round toward the shared limit, including confirmation reviews.
 
 1. Pin down what is under review: a PR, a branch, or local work. Reviewers run in their own
    worktree, so they only see commits. If the work is uncommitted, commit it on a branch first (not
@@ -68,6 +71,9 @@ the other catches up, then both must hold a current score of 8 or more.
 
 ## Stopping
 
+After each graded review, continue until both reviewers pass or the round limit is reached. Keep
+going even if scores stay flat or drop, new findings keep appearing, or reviewers disagree.
+
 - **Rejected**: a reviewer judged the approach itself wrong, so no amount of fixing reaches 8. Do
   not fix, merge or run more reviews. Tell the user why the reviewer rejected it and pass on the
   alternatives it suggested, with your own view of whether the rejection holds. The user decides
@@ -77,8 +83,7 @@ the other catches up, then both must hold a current score of 8 or more.
   scored, and move on with whatever the user asked for next (merge, deploy, hand back). CI runs
   only on this push, so wait for it to pass before merging or deploying. When merging, pin the
   pushed head (`gh pr merge --match-head-commit <sha>`) so a later push cannot slip in.
-- **Not passed after 10 reviews**, or scores that are not converging (new findings each review, or
-  reviewers pulling in opposite directions): stop. Do not push or merge. Bring it to the user for a
+- **Round limit reached without passing**: stop. Do not push or merge. Bring it to the user for a
   decision.
 
 ## Reviewer brief
