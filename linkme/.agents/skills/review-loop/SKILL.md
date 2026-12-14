@@ -1,15 +1,15 @@
 ---
 name: review-loop
 description: >-
-  Use only when the user explicitly asks for a Fable and Astra review, a review loop, or graded
-  reviews until 8/10. Alternates graded reviews between Astra and Fable (up to 10 in total), triages
+  Use only when the user explicitly asks for an Opus and Sol review, a review loop, or graded
+  reviews until 8/10. Alternates graded reviews between Sol and Opus (up to 10 in total), triages
   and fixes findings after each one, and escalates design decisions to the user.
 ---
 
 # Review Loop
 
-Get a change to at least 8/10 from two independent reviewers, Fable and Astra, in at most 10
-reviews, without letting the fixes balloon the change.
+Get a change to at least 8/10 from two independent reviewers, Opus and Sol, in at most 10 reviews,
+without letting the fixes balloon the change.
 
 Reviews run one at a time, alternating between the reviewers, so each sees the other's fixes
 instead of both raising the same findings in parallel. A reviewer who has reached 8 sits out while
@@ -33,12 +33,12 @@ the other catches up, then both must hold a current score of 8 or more.
     - Both at 8 or more, but one is stale: ask that one again, to confirm the later fixes.
     - Exactly one below 8: ask that one again. The other sits out until it is needed for the final
       confirmation.
-    - Both below 8: ask whoever did not review last. Astra goes first.
+    - Both below 8: ask whoever did not review last. Sol goes first.
 
 2. **Review.** Start the reviewer as a new `delegate_task` with `role: "review"` and
    `isolation: "worktree"`:
-    - Astra: `{"providerInstanceId": "codex", "model": "gpt-6.2-astra"}`
-    - Fable: `{"providerInstanceId": "claudeAgent", "model": "claude-fable-5-2"}`
+    - Sol: `{"providerInstanceId": "codex", "model": "gpt-6.2-sol"}`
+    - Opus: `{"providerInstanceId": "claudeAgent", "model": "claude-opus-5-5"}`
 
    If it is unavailable, say so and stop. Do not substitute another model or review it yourself.
    Use the brief below. From the second review on, also give the history from both reviewers: each
@@ -61,10 +61,10 @@ the other catches up, then both must hold a current score of 8 or more.
    Prefer the smallest fix. A fix that adds more code than the problem deserves fails the same
    scope and efficiency bar the reviewers apply.
 
-4. **Fix.** Make small fixes yourself. Hand larger ones to a cheaper capable model (Opus) with the
-   verified findings, then check its diff. Run the repo's checks locally, commit, and note the new
-   head SHA for the next review. Do not push: reviewers read local commits, and every push burns CI
-   minutes.
+4. **Fix.** Make small fixes yourself. For larger fixes, give the verified findings to a cheaper
+   capable model other than Sol or Opus, then check its diff. Run the repo's checks locally,
+   commit, and note the new head SHA for the next review. Do not push: reviewers read local
+   commits, and every push burns CI minutes.
 
 ## Stopping
 
@@ -149,8 +149,8 @@ shows `reject` as the overall score.
 ```text
 | # | Reviewer | Head    | Overall | Req | Corr | Edge | Sec | Scope | Eff | Design |
 | - | -------- | ------- | ------- | --- | ---- | ---- | --- | ----- | --- | ------ |
-| 1 | Astra    | abc1234 | 6       | 8   | 6    | 5    | 9   | 7     | 6   | 7      |
-| 2 | Fable    | def5678 | 8       | 9   | 8    | 7    | 9   | 8     | 8   | 8      |
+| 1 | Sol      | abc1234 | 6       | 8   | 6    | 5    | 9   | 7     | 6   | 7      |
+| 2 | Opus     | def5678 | 8       | 9   | 8    | 7    | 9   | 8     | 8   | 8      |
 ```
 
 When the loop ends:
