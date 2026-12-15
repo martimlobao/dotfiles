@@ -368,6 +368,61 @@ function copy-repo-to-personal() {
 	fi
 }
 
+# Remove merged branches and worktrees without switching the current checkout.
+function git-cleanup() {
+	local target="refs/heads/${1:-main}" commit top dir info field tip
+	top="./$(git rev-parse --show-cdup)" || return 1
+	commit=$(git show-ref --verify --hash "$target") || return 1
+
+	# Keep paths separate from ref metadata so whitespace survives unchanged.
+	{
+		git for-each-ref --omit-empty --format='%(if)%(symref)%(then)%(else)%(worktreepath)%00%(objectname) %(refname) %(upstream:trackshort)%(end)' refs/heads/ |
+			while IFS= read -r -d '' dir && read -r info; do printf '%s\0' "${dir:--}" "$info"; done
+		git worktree list --porcelain -z | while IFS= read -r -d '' field; do
+			case $field in
+			"worktree "*) dir=${field#worktree } ;;
+			"HEAD "*) tip=${field#HEAD } ;;
+			detached) printf '%s\0' "$dir" "$tip -" ;;
+			esac
+		done
+	} | xargs -0 -P 6 -n 2 bash -c '
+		target=$1 commit=$2 top=$3 dir=$4
+		read -r tip ref upstream <<< "$5"
+		[[ $ref == "$target" || $dir -ef $top ]] && exit 0
+		base=$(git merge-base "$commit" "$tip") || exit 0
+		if [[ $base != "$tip" ]]; then
+			# An empty patch can match an unrelated empty commit.
+			git diff-tree --quiet "$base" "$tip" && exit 0
+			squash=$(git commit-tree "$tip^{tree}" -p "$base" -m _) || exit 1
+			[[ $(git cherry "$commit" "$squash") == "-"* ]] || exit 0
+		elif [[ $upstream == *">"* ]]; then
+			# Preserve the upstream check for ordinary merges only.
+			echo "Keeping $ref because its upstream lacks local commits." >&2
+			exit 1
+		fi
+
+		if [[ $dir != "-" ]]; then
+			unset GIT_DIR GIT_WORK_TREE
+			gitdir=$(git -C "$dir" rev-parse --absolute-git-dir) || exit 0
+			[[ -f $gitdir/commondir ]] || exit 0 # Only linked worktrees have this file.
+			for state in rebase-merge rebase-apply BISECT_START MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD sequencer; do
+				[[ ! -e $gitdir/$state ]] || exit 0
+			done
+			[[ $(git -C "$dir" rev-parse HEAD) == "$tip" ]] || exit 0
+			if ! git -c status.showUntrackedFiles=all worktree remove -- "$dir" && [[ -d $gitdir ]]; then exit 0; fi
+			[[ ! -e $dir ]] || { echo "Directory remains at $dir" >&2; exit 1; }
+			echo "Removed $dir"
+		fi
+		[[ $ref == "-" ]] && exit 0
+		# Let Git refuse branches checked out or being rebased elsewhere.
+		if [[ $(git show-ref --verify --hash "$target") != "$commit" || $(git show-ref --verify --hash "$ref") != "$tip" ]]; then
+			echo "Skipping $ref because it or $target moved." >&2
+			exit 1
+		fi
+		git branch -D -- "${ref#refs/heads/}"
+	' -- "$target" "$commit" "$top"
+}
+
 # Clone remote branches to local repo, fetch all commits, and fast-forward new commits.
 function git-update() {
 	# https://stackoverflow.com/a/10312587/4760185

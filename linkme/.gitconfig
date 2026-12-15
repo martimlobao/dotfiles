@@ -65,7 +65,7 @@
 	# Defaults to Python, macOS, and Visual Studio Code.
 	ignore = "!gi() { curl -sL https://www.toptal.com/developers/gitignore/api/${@:-macos,visualstudiocode,python} | { cat; echo ''; echo '# local stuff'; echo 'tmp/'; echo 'temp/'; }; }; gi"
 	# Remove merged and squash-merged branches and clean worktrees, including detached ones.
-	cleanup = "!bash \"${DOTPATH:-$HOME/.dotfiles}/scripts/git-cleanup.sh\""
+	cleanup = "!bash -c 'source ~/.functions && git-cleanup \"$@\"' --"
 	# Show the files with the highest change volume so you can spot churn hotspots before
 	# reading any code. Defaults to the last year; pass a custom window like
 	# `git churn "6 months ago"` to override it.
