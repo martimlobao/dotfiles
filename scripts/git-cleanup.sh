@@ -54,7 +54,7 @@ squash_candidates() {
 
 merged_branches() {
 	local branches pairs matches
-	git for-each-ref --merged "$CLEANUP_TARGET_TIP" --format='%(objectname) %(refname:strip=2)' refs/heads/
+	git for-each-ref --merged "$CLEANUP_TARGET_TIP" --format='%(objectname) %(refname:strip=2) %(upstream:trackshort)' refs/heads/
 	branches=$(
 		git for-each-ref --no-merged "$CLEANUP_TARGET_TIP" --format='%(objectname) %(refname:strip=2)' refs/heads/
 		for i in "${!paths[@]}"; do
@@ -111,8 +111,20 @@ removals() {
 	done
 }
 
-merged=$(merged_branches)
-[[ -n $merged ]] || exit 0
+matches=$(merged_branches)
+# Preserve git branch -d's upstream check without blocking independent squashes.
+status=0
+merged=
+while read -r tip branch tracking; do
+	[[ -n $branch && $branch != "$target" ]] || continue
+	if [[ $tracking == *'>'* ]]; then
+		echo "Keeping $branch because its upstream lacks local commits." >&2
+		status=1
+		continue
+	fi
+	merged+="$tip $branch"$'\n'
+done <<<"$matches"
+[[ -n $merged ]] || exit "$status"
 removals <<<"$merged" | xargs -0 -P 4 -n 3 bash "$(dirname "$0")/git-cleanup-worktree.sh"
 
 # Refuse the whole transaction if the target or any candidate has moved.
@@ -132,8 +144,9 @@ deletes=$(awk '
 	NR == FNR { tip["refs/heads/" $2] = $1; next }
 	NF == 1 && $1 in tip { print "delete", $1, tip[$1] }
 ' <(echo "$merged") - <<<"$available" | awk 'NR == FNR { keep[$1] = 1; next } !($2 in keep)' <(printf '%s\n' "${protected[@]}") -)
-[[ -n $deletes ]] || exit 0
+[[ -n $deletes ]] || exit "$status"
 printf 'verify %s %s\n%s\n' "$CLEANUP_TARGET_REF" "$CLEANUP_TARGET_TIP" "$deletes" | git update-ref --no-deref --stdin
 while read -r _ ref _; do
 	echo "Deleted branch ${ref#refs/heads/}"
 done <<<"$deletes"
+exit "$status"
