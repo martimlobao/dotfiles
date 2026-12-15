@@ -408,18 +408,35 @@ function git-cleanup() {
 			for state in rebase-merge rebase-apply BISECT_START MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD sequencer; do
 				[[ ! -e $gitdir/$state ]] || exit 0
 			done
+			# Keep commits and checkout changes out until Git finishes removing the worktree.
+			set -o noclobber
+			locks=()
+			trap "rm -f -- \"\${locks[@]}\"" EXIT
+			for lock in "$gitdir/index.lock" "$gitdir/HEAD.lock"; do
+				: >"$lock" || exit 0
+				locks+=("$lock")
+			done
 			[[ $(git -C "$dir" rev-parse HEAD) == "$tip" ]] || exit 0
+			if [[ $(git show-ref --verify --hash "$target") != "$commit" ]]; then
+				echo "Keeping $dir because $target moved." >&2
+				exit 1
+			fi
 			if ! git -c status.showUntrackedFiles=all worktree remove -- "$dir" && [[ -d $gitdir ]]; then exit 0; fi
+			trap - EXIT # Git removed the worktree metadata, including our locks.
 			[[ ! -e $dir ]] || { echo "Directory remains at $dir" >&2; exit 1; }
 			echo "Removed $dir"
 		fi
 		[[ $ref == "-" ]] && exit 0
-		# Let Git refuse branches checked out or being rebased elsewhere.
-		if [[ $(git show-ref --verify --hash "$target") != "$commit" || $(git show-ref --verify --hash "$ref") != "$tip" ]]; then
-			echo "Skipping $ref because it or $target moved." >&2
-			exit 1
-		fi
-		git branch -D -- "${ref#refs/heads/}"
+		# update-ref needs an explicit guard for duplicate checkouts, rebases and bisects.
+		remaining=$(git for-each-ref --format="%(worktreepath)" "$ref") || exit 1
+		[[ -z $remaining ]] || exit 0
+		common=$(git rev-parse --git-common-dir) || exit 1
+		for state in "$common"/{,worktrees/*/}{rebase-*/head-name,rebase-merge/update-refs,BISECT_START}; do
+			[[ -f $state ]] && grep -Fxq -e "$ref" -e "${ref#refs/heads/}" "$state" && exit 0
+		done
+		printf "verify %s %s\ndelete %s %s\n" "$target" "$commit" "$ref" "$tip" |
+			git update-ref --no-deref --stdin || exit 1
+		echo "Deleted ${ref#refs/heads/}"
 	' -- "$target" "$commit" "$top"
 }
 
