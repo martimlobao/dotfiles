@@ -12,7 +12,24 @@ checkout_git() (
 	git -C "$path" "$@"
 )
 
-[[ $(checkout_git rev-parse HEAD) == "$tip" ]] || exit 0
+[[ -d $path && ! -L $path && -f $path/.git ]] || exit 0
+dir=$(checkout_git rev-parse --absolute-git-dir) || exit 0
+
+# Hold Git's index and HEAD locks through removal. Preparing a verify-only
+# transaction also locks the branch HEAD points to. EOF releases the locks.
+scratch=$(mktemp -d)
+trap 'rm -f -- "$scratch/commands"; rmdir "$scratch"' EXIT
+mkfifo "$scratch/commands"
+exec 3< <(checkout_git update-ref --stdin <"$scratch/commands")
+exec 4>"$scratch/commands"
+printf 'verify HEAD %s\nprepare\n' "$tip" >&4
+read -r response <&3 && [[ $response == 'prepare: ok' ]] || exit 1
+(
+	set -C
+	: >"$dir/index.lock"
+) || exit 0
+trap 'rm -f -- "$dir/index.lock" "$scratch/commands"; rmdir "$scratch"' EXIT
+
 if [[ $ref == :* ]]; then
 	if checkout_git symbolic-ref -q HEAD >/dev/null; then
 		exit 0
@@ -22,41 +39,24 @@ if [[ $ref == :* ]]; then
 else
 	[[ $(checkout_git symbolic-ref -q HEAD) == "refs/heads/$ref" ]] || exit 0
 fi
-dir=$(checkout_git rev-parse --absolute-git-dir) || exit 0
 for state in rebase-merge rebase-apply BISECT_START MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD sequencer; do
 	[[ ! -e $dir/$state ]] || exit 0
 done
 
-# Finder can write .DS_Store while Git is deleting the checkout. Only retry
-# in the original directory after Git has removed its registration.
-directory_id() {
-	stat -c '%d:%i' "$path" 2>/dev/null || stat -f '%d:%i' "$path"
-}
-
+# Finder may leave metadata behind. Stay in the original directory and
+# never recursively delete surviving checkout files or newly written data.
 cleanup_remainder() (
-	[[ -d $path && ! -L $path && $(directory_id) == "$original" ]] || return 1
-	[[ ! -e $dir && ! -L $dir ]] || return 1
-	nested=$(find "$path" -name .git -print -quit) || return 1
-	[[ -z $nested ]] || return 1
-
-	# Compare survivors with the original commit using a disposable index.
-	# Deleted files are expected. Keep changed or unknown files for inspection.
-	scratch=$(mktemp -d) || return 1
-	trap 'rm -f -- "$scratch/index"; rmdir "$scratch"' EXIT
-	export GIT_INDEX_FILE="$scratch/index" GIT_WORK_TREE="$path"
-	git read-tree "$tip" || return 1
-	git diff --quiet --no-ext-diff --diff-filter=d "$tip" -- || return 1
-	others=$(git ls-files --others --directory --exclude-standard --exclude=.DS_Store) || return 1
-	[[ -z $others && ! -L $path && $(directory_id) == "$original" ]] || return 1
-	[[ ! -e $dir && ! -e $path/.git && ! -L $path/.git ]] || return 1
-	rm -r -- "$path"
+	[[ ! -e $dir && ! -L $dir && ! -L $path ]] || return 1
+	[[ . -ef $path && ! -e .git && ! -L .git ]] || return 1
+	find . -depth -mindepth 1 -type f -name .DS_Store -delete || return 1
+	find . -depth -mindepth 1 -type d -empty -delete || return 1
+	rmdir -- "$path"
 )
 
-[[ -d $path && ! -L $path && -f $path/.git ]] || exit 0
-original=$(directory_id)
-# Never force a dirty or locked checkout. A partial failure can leave files
-# behind even after the registration is gone.
-if ! git worktree remove -- "$path"; then
+[[ $(git show-ref --verify --hash "$CLEANUP_TARGET_REF") == "$CLEANUP_TARGET_TIP" ]] || exit 1
+repo=$PWD
+cd -P -- "$path"
+if ! git -C "$repo" worktree remove -- "$path"; then
 	[[ ! -e $dir ]] || exit 0
 fi
 if [[ -e $path || -L $path ]]; then

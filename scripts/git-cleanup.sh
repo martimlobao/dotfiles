@@ -2,14 +2,17 @@
 set -eo pipefail
 
 target=${1:-main}
-if [[ $(git symbolic-ref -q HEAD) != "refs/heads/$target" ]]; then
-	git checkout -q "$target"
+CLEANUP_TARGET_REF="refs/heads/$target"
+if ! git check-ref-format "$CLEANUP_TARGET_REF" || ! CLEANUP_TARGET_TIP=$(git show-ref --verify --hash "$CLEANUP_TARGET_REF"); then
+	echo "Specify an existing local branch with git cleanup <branch>." >&2
+	exit 1
 fi
+export CLEANUP_TARGET_REF CLEANUP_TARGET_TIP
 
 # Walk shared history once. Ask Git directly for ambiguous bases and tips
-# omitted by --not HEAD (including already merged detached checkouts).
+# omitted from the history walk (including already merged detached checkouts).
 branch_bases() {
-	cut -d ' ' -f1 <<<"$1" | git rev-list --stdin --not HEAD --boundary --parents --topo-order --reverse |
+	cut -d ' ' -f1 <<<"$1" | git rev-list --stdin --not "$CLEANUP_TARGET_TIP" --boundary --parents --topo-order --reverse |
 		awk '
 			NR == FNR { tips[$1] = 1; next }
 			END { for (tip in tips) print tip, base[tip] }
@@ -21,7 +24,7 @@ branch_bases() {
 			}
 		' <(echo "$1") - |
 		while read -r tip base; do
-			[[ -n $base ]] || base=$(git merge-base HEAD "$tip") || continue
+			[[ -n $base ]] || base=$(git merge-base "$CLEANUP_TARGET_TIP" "$tip") || continue
 			echo "$tip $base"
 		done
 }
@@ -29,9 +32,11 @@ branch_bases() {
 squash_candidates() {
 	local common
 	# Limit the search to history since the oldest shared base.
-	common=$(cut -d ' ' -f2 <<<"$1" | sort -u | xargs git merge-base --octopus HEAD) || common=
+	common=$(cut -d ' ' -f2 <<<"$1" | sort -u | xargs git merge-base --octopus "$CLEANUP_TARGET_TIP") || common=
+	# If xargs split the input, no single result bounds the whole search.
+	[[ $common != *$'\n'* ]] || common=
 	{
-		git rev-list --no-merges HEAD ${common:+^"$common"}
+		git rev-list --no-merges "$CLEANUP_TARGET_TIP" ${common:+^"$common"}
 		echo "$1"
 	} | git diff-tree --stdin -r --raw --no-renames --no-abbrev |
 		awk '
@@ -49,9 +54,9 @@ squash_candidates() {
 
 merged_branches() {
 	local branches pairs matches
-	git for-each-ref --merged HEAD --format='-d %(objectname) %(refname:strip=2)' refs/heads/
+	git for-each-ref --merged "$CLEANUP_TARGET_TIP" --format='%(objectname) %(refname:strip=2)' refs/heads/
 	branches=$(
-		git for-each-ref --no-merged HEAD --format='%(objectname) %(refname:strip=2)' refs/heads/
+		git for-each-ref --no-merged "$CLEANUP_TARGET_TIP" --format='%(objectname) %(refname:strip=2)' refs/heads/
 		for i in "${!paths[@]}"; do
 			if [[ ${refs[i]} == :* && -n ${paths[i]} ]]; then
 				echo "${heads[i]} ${refs[i]}"
@@ -62,7 +67,7 @@ merged_branches() {
 	pairs=$(branch_bases "$branches")
 	[[ -n $pairs ]] || return 0
 	# A detached commit already on the target is its own merge base.
-	awk 'NR == FNR { if ($1 == $2) merged[$1] = 1; next } $1 in merged { print "-d", $0 }' <(echo "$pairs") - <<<"$branches"
+	awk 'NR == FNR { if ($1 == $2) merged[$1] = 1; next } $1 in merged { print }' <(echo "$pairs") - <<<"$branches"
 	pairs=$(awk '$1 != $2' <<<"$pairs")
 	[[ -n $pairs ]] || return 0
 	# File names only narrow the search. Git still verifies each combined patch.
@@ -70,11 +75,11 @@ merged_branches() {
 	matches=$(squash_candidates "$pairs" | xargs -P 8 -n 2 sh -c '
 		[ -n "$1" ] || exit 0
 		squash=$(git commit-tree "$1^{tree}" -p "$2" -m _) || exit 1
-		case $(git cherry HEAD "$squash") in
+		case $(git cherry "$CLEANUP_TARGET_TIP" "$squash") in
 			-*) echo "$1" ;;
 		esac
 	' sh)
-	awk 'NR == FNR { matched[$1] = 1; next } $1 in matched { print "-D", $0 }' <(echo "$matches") - <<<"$branches"
+	awk 'NR == FNR { matched[$1] = 1; next } $1 in matched { print }' <(echo "$matches") - <<<"$branches"
 }
 
 # A colon cannot occur in a branch name, so :index uniquely identifies a detached checkout.
@@ -96,7 +101,7 @@ while IFS= read -r -d '' field; do
 done < <(git worktree list --porcelain -z)
 
 removals() {
-	while read -r _ tip branch; do
+	while read -r tip branch; do
 		[[ $branch == "$target" ]] && continue
 		for i in "${!paths[@]}"; do
 			[[ $i != 0 && -n ${paths[i]} && ${paths[i]} != "$PWD" ]] || continue
@@ -110,17 +115,25 @@ merged=$(merged_branches)
 [[ -n $merged ]] || exit 0
 removals <<<"$merged" | xargs -0 -P 4 -n 3 bash "$(dirname "$0")/git-cleanup-worktree.sh"
 
-# Check tips again after directory removal and skip any branch still checked out.
-regular=()
-squashed=()
-while read -r delete branch; do
-	if [[ $delete == -d ]]; then
-		regular+=("$branch")
-	else
-		squashed+=("$branch")
-	fi
-done < <(git for-each-ref --format='%(objectname) %(refname:strip=2) %(worktreepath)' refs/heads/ |
-	awk 'NR == FNR { tip[$3] = $2; flag[$3] = $1; next }
-		NF == 2 && $1 == tip[$2] { print flag[$2], $2 }' <(echo "$merged") -)
-if ((${#regular[@]})); then git branch -d -- "${regular[@]}"; fi
-if ((${#squashed[@]})); then git branch -D -- "${squashed[@]}"; fi
+# Refuse the whole transaction if the target or any candidate has moved.
+# update-ref bypasses git branch's protection for checked-out branches.
+common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+protected=("$CLEANUP_TARGET_REF")
+for state in "$common_dir" "$common_dir"/worktrees/*; do
+	for file in "$state"/rebase-{merge,apply}/head-name "$state"/rebase-merge/update-refs "$state"/BISECT_START; do
+		[[ -f $file ]] || continue
+		while IFS= read -r name; do
+			protected+=("refs/heads/${name#refs/heads/}")
+		done <"$file"
+	done
+done
+available=$(git for-each-ref --format='%(if)%(worktreepath)%(symref)%(then)%(else)%(refname)%(end)' refs/heads/)
+deletes=$(awk '
+	NR == FNR { tip["refs/heads/" $2] = $1; next }
+	NF == 1 && $1 in tip { print "delete", $1, tip[$1] }
+' <(echo "$merged") - <<<"$available" | awk 'NR == FNR { keep[$1] = 1; next } !($2 in keep)' <(printf '%s\n' "${protected[@]}") -)
+[[ -n $deletes ]] || exit 0
+printf 'verify %s %s\n%s\n' "$CLEANUP_TARGET_REF" "$CLEANUP_TARGET_TIP" "$deletes" | git update-ref --no-deref --stdin
+while read -r _ ref _; do
+	echo "Deleted branch ${ref#refs/heads/}"
+done <<<"$deletes"
