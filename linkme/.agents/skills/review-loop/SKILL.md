@@ -57,16 +57,18 @@ round toward the shared limit, including confirmation reviews.
     - **Fix**: a real defect in scope. Fix it.
     - **Out of scope**: real, but belongs elsewhere. Do not fix; list it as a follow-up. If it is a
       blocker or major, it still caps the score, so treat it as Ask instead.
-    - **Dismiss**: not real, or not worth the code it would add. Write down why.
+    - **Dismiss**: a false positive, or a minor or nit whose cost outweighs the benefit. Record the
+      evidence. Verified blockers and majors stay open and cap the score until fixed. Use **Fix**
+      or **Ask** for them.
     - **Ask**: a product or design decision, not a fix. Bring it to the user with the options and
       your recommendation, and wait for their answer before fixing anything it touches.
 
    Check disputed exclusions against the invariant. If a valid case conflicts with an explicit user
    restriction, use **Ask** before expanding scope.
 
-   Prefer the smallest fix that resolves the underlying cause across supported cases. For bug
-   fixes, check a second case that would defeat a one-off patch. Where practical, cover both cases
-   in a focused regression test.
+   Prefer the smallest fix that resolves the underlying cause across supported cases. Check a
+   second case that would defeat a one-off patch, or verify why no distinct valid case exists.
+   Where practical, cover the applicable cases in a focused regression test.
 
 4. **Fix.** Make small fixes yourself. For larger fixes, give the verified findings to a cheaper
    capable model other than Sol or Opus, then check its diff. Run the repo's checks locally,
@@ -120,7 +122,8 @@ For each bug fix:
   flag it and show why the same rule applies. The exclusion alone cannot justify an exception.
 - Counterexample: vary an incidental detail while preserving the cause. Run or trace a different
   valid instance through the fix. Show expected and actual behavior and whether the tests would
-  catch a one-off patch.
+  catch a one-off patch. Only if no distinct valid case exists, explain why and show directly
+  how the fix restores the invariant.
 - Hard-coded exceptions: identify the domain rule that justifies each special case. An
   unjustified exception is a major even if the second case passes. It caps the score at 7.
 
@@ -161,8 +164,9 @@ SCORE: <overall 0-10>   (8 or more requires no open blocker or major)
 GRADES: requirements <n>, correctness <n>, edge cases <n>, security <n>, scope <n>,
 efficiency <n>, design <n>
 SUMMARY: <2-4 sentences>
-ROOT CAUSE: <for each bug fix, invariant, cause, second case with expected and actual behavior,
-test coverage, justification for exceptions and any disputed exclusions. Omit for other changes.>
+ROOT CAUSE: <for each bug fix, invariant, cause, test coverage, justification for exceptions
+and any disputed exclusions. Give expected and actual behavior for a second case, or explain
+why none exists and how the fix restores the invariant. Omit for other changes.>
 FINDINGS: numbered, most severe first. Each: severity (blocker / major / minor / nit), criterion,
 `file:line` for every place it occurs, what is wrong, a concrete failure scenario, the smallest
 fix.
