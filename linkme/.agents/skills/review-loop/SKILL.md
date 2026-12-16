@@ -57,12 +57,18 @@ round toward the shared limit, including confirmation reviews.
     - **Fix**: a real defect in scope. Fix it.
     - **Out of scope**: real, but belongs elsewhere. Do not fix; list it as a follow-up. If it is a
       blocker or major, it still caps the score, so treat it as Ask instead.
-    - **Dismiss**: not real, or not worth the code it would add. Write down why.
+    - **Dismiss**: a false positive, or a minor or nit whose cost outweighs the benefit. Record the
+      evidence. Verified blockers and majors stay open and cap the score until fixed. Use **Fix**
+      or **Ask** for them.
     - **Ask**: a product or design decision, not a fix. Bring it to the user with the options and
       your recommendation, and wait for their answer before fixing anything it touches.
 
-   Prefer the smallest fix. A fix that adds more code than the problem deserves fails the same
-   scope and efficiency bar the reviewers apply.
+   Check disputed exclusions against the invariant. If a valid case conflicts with an explicit user
+   restriction, use **Ask** before expanding scope.
+
+   Prefer the smallest fix that resolves the underlying cause across supported cases. Check a
+   second case that would defeat a one-off patch, or verify why no distinct valid case exists.
+   Where practical, cover the applicable cases in a focused regression test.
 
 4. **Fix.** Make small fixes yourself. For larger fixes, give the verified findings to a cheaper
    capable model other than Sol or Opus, then check its diff. Run the repo's checks locally,
@@ -109,9 +115,26 @@ the first major one; anything you leave out may ship. When a defect follows a pa
 place in the diff where it recurs and list them all in that finding. Review the diff, not the whole
 codebase, but report any major issue you come across outside it; it counts like any other.
 
+For each bug fix:
+- Generalization: derive the invariant independently from the domain rules and existing
+  contract. State what must hold across valid inputs and why it broke.
+- Challenge the brief: if a scope restriction excludes a valid instance of that invariant,
+  flag it and show why the same rule applies. The exclusion alone cannot justify an exception.
+- Counterexample: vary an incidental detail while preserving the cause. Run or trace a different
+  valid instance through the fix. Show expected and actual behavior and whether the tests would
+  catch a one-off patch. Only if no distinct valid case exists, explain why and show directly
+  how the fix restores the invariant.
+- Hard-coded exceptions: identify the domain rule that justifies each special case. An
+  unjustified exception is a major even if the second case passes. It caps the score at 7.
+
+For example, at 16:00 UTC both Tokyo and Sydney are already on the next calendar day. If a
+current update must never appear to be from the future, trace the same instant in Sydney even
+if the brief only mentions Tokyo. Adding both cities to an allowlist still fails the rule.
+
 Grade each criterion 0-10:
 - Requirements: does it do what was asked, all of it?
-- Correctness: bugs, regressions, races.
+- Correctness: bugs, regressions, races. If you verify that another valid input still fails
+  for the same reason, grade it at least major and propose the smallest general fix.
 - Edge cases: empty, missing, duplicate, concurrent, failing and boundary inputs.
 - Security: auth, data exposure, injection, secrets, untrusted input.
 - Scope: nothing beyond what was asked; no speculative features or drive-by refactors.
@@ -120,7 +143,8 @@ Grade each criterion 0-10:
 
 The overall score is your judgment, not an average. Any open blocker or major caps it at 7. Having
 none is required for 8 but not enough: sloppy code or many smaller issues can still score 7 or
-less. A finding that would add more code than its risk justifies is a nit, not a blocker.
+less. For findings without a specified severity, treat a fix that would add more code than its
+risk justifies as a nit.
 
 If the approach itself is wrong, so that no amount of fixing would earn an 8 (for example, it
 stores secrets in plaintext or fights the codebase's architecture), reject it instead of grading
@@ -140,6 +164,9 @@ SCORE: <overall 0-10>   (8 or more requires no open blocker or major)
 GRADES: requirements <n>, correctness <n>, edge cases <n>, security <n>, scope <n>,
 efficiency <n>, design <n>
 SUMMARY: <2-4 sentences>
+ROOT CAUSE: <for each bug fix, invariant, cause, test coverage, justification for exceptions
+and any disputed exclusions. Give expected and actual behavior for a second case, or explain
+why none exists and how the fix restores the invariant. Omit for other changes.>
 FINDINGS: numbered, most severe first. Each: severity (blocker / major / minor / nit), criterion,
 `file:line` for every place it occurs, what is wrong, a concrete failure scenario, the smallest
 fix.
