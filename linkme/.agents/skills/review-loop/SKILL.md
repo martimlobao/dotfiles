@@ -138,7 +138,10 @@ Grade each criterion 0-10:
 - Edge cases: empty, missing, duplicate, concurrent, failing and boundary inputs.
 - Security: auth, data exposure, injection, secrets, untrusted input.
 - Scope: nothing beyond what was asked; no speculative features or drive-by refactors.
-- Efficiency: as few lines of code as the job needs; no duplication or needless abstraction.
+- Code simplicity: use only the code needed for the job. Avoid duplicated logic, unnecessary
+  indirection and abstractions that add more complexity than they remove.
+- Compute efficiency: avoid redundant work, excessive memory use and unnecessary I/O at the
+  expected workload. Explain the cost with a concrete example or measurement.
 - Design: simple, consistent with the codebase, easy to read and change.
 
 The overall score is your judgment, not an average. Any open blocker or major caps it at 7. Having
@@ -162,7 +165,7 @@ ALTERNATIVES: approaches that would meet the goal, with their trade-offs
 If grade:
 SCORE: <overall 0-10>   (8 or more requires no open blocker or major)
 GRADES: requirements <n>, correctness <n>, edge cases <n>, security <n>, scope <n>,
-efficiency <n>, design <n>
+code simplicity <n>, compute efficiency <n>, design <n>
 SUMMARY: <2-4 sentences>
 ROOT CAUSE: <for each bug fix, invariant, cause, test coverage, justification for exceptions
 and any disputed exclusions. Give expected and actual behavior for a second case, or explain
@@ -179,10 +182,10 @@ After each review, a table with one row per review so far and a column for every
 shows `reject` as the overall score.
 
 ```text
-| # | Reviewer | Head    | Overall | Req | Corr | Edge | Sec | Scope | Eff | Design |
-| - | -------- | ------- | ------- | --- | ---- | ---- | --- | ----- | --- | ------ |
-| 1 | Sol      | abc1234 | 6       | 8   | 6    | 5    | 9   | 7     | 6   | 7      |
-| 2 | Opus     | def5678 | 8       | 9   | 8    | 7    | 9   | 8     | 8   | 8      |
+| # | Reviewer | Head    | Overall | Req | Corr | Edge | Sec | Scope | Simplicity | Compute | Design |
+| - | -------- | ------- | ------- | --- | ---- | ---- | --- | ----- | ---------- | ------- | ------ |
+| 1 | Sol      | abc1234 | 6       | 8   | 6    | 5    | 9   | 7     | 6          | 9       | 7      |
+| 2 | Opus     | def5678 | 8       | 9   | 8    | 7    | 9   | 8     | 8          | 9       | 8      |
 ```
 
 When the loop ends:
