@@ -20,9 +20,13 @@ the other catches up, then both must hold a current score of 8 or more.
 Use the user's round limit if specified, otherwise use 10. Each completed review counts as one
 round toward the shared limit, including confirmation reviews.
 
-1. Pin down what is under review: a PR, a branch, or local work. Reviewers run in their own
-   worktree, so they only see commits. If the work is uncommitted, commit it on a branch first (not
-   `main`); ask if the user has not cleared committing.
+1. Identify the PR, branch, or local work under review. Requesting a review loop authorizes you to
+   commit the work under review and subsequent in-scope fixes locally without asking again. Respect
+   any explicit limits from the user and leave unrelated changes out of every commit. Reviewers
+   only see commits in their own worktrees, so commit any uncommitted work in scope before the
+   first review. Before committing, use a local topic branch distinct from the repository's default
+   branch and `main`. Create one if needed. For an existing PR, keep its original head repository
+   and branch as the push target even if the local branch has a different name.
 2. Record the base, the head SHA, and the requirements: the user's request, the PR description, and
    anything settled in conversation. Reviewers judge "meets requirements" against this, so write it
    down plainly, including what is deliberately out of scope.
