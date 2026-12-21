@@ -24,7 +24,8 @@ round toward the shared limit, including confirmation reviews.
    commit the work under review and subsequent in-scope fixes locally without asking again. Respect
    any explicit limits from the user and leave unrelated changes out of every commit. Reviewers
    only see commits in their own worktrees, so commit any uncommitted work in scope before the
-   first review. Use a branch other than `main`, creating one if needed.
+   first review. Make all review-loop commits on a topic branch distinct from the repository's
+   default branch and `main`. Create one if needed.
 2. Record the base, the head SHA, and the requirements: the user's request, the PR description, and
    anything settled in conversation. Reviewers judge "meets requirements" against this, so write it
    down plainly, including what is deliberately out of scope.
