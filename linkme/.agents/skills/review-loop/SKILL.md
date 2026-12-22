@@ -39,10 +39,10 @@ round toward the shared limit, including confirmation reviews.
       confirmation.
     - Both below 8: ask whoever did not review last. Sol goes first.
 
-2. **Review.** Start the reviewer as a new `delegate_task` with `role: "review"` and
-   `isolation: "worktree"`:
-    - Sol: `{"providerInstanceId": "codex", "model": "gpt-6.2-sol"}`
-    - Opus: `{"providerInstanceId": "claudeAgent", "model": "claude-opus-5-5"}`
+2. **Review.** Use the model IDs returned by `orchestrator_capabilities` to select the latest
+   available version of the chosen reviewer (Sol on `codex` or Opus on `claudeAgent`). Pass its
+   `providerInstanceId` and `model` in the `target` of a new `delegate_task` with `role: "review"`
+   and `isolation: "worktree"`.
 
    If it is unavailable, say so and stop. Do not substitute another model or review it yourself.
    Use the brief below. From the second review on, also give the history from both reviewers: each
