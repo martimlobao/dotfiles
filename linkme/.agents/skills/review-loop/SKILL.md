@@ -29,6 +29,10 @@ round toward the shared limit, including confirmation reviews.
 
 ## Each review
 
+After a context reset, reconcile the table with the delegation history before picking anyone. If a
+review is running, wait for it. If it finished, record any missing result in its original round and
+resume triage or stopping. Never launch a replacement just because a row is missing.
+
 1. **Pick the reviewer before every delegation.** Read the last Overall entry for each reviewer
    from the full review table, including after a context reset. Keep each score and its reviewed
    head across commits. Apply the first matching rule:
@@ -44,8 +48,10 @@ round toward the shared limit, including confirmation reviews.
    For example, Sol 7 → Opus 8 → Sol 7 → **Sol again**. Even if Sol's fixes made Opus's score
    stale, Opus can only confirm after Sol scores at least 8. The same rule applies in reverse.
 
-2. **Review.** Start the reviewer as a new `delegate_task` with `role: "review"` and
-   `isolation: "worktree"`:
+2. **Review.** Record the round, reviewer and head as pending before dispatch. Save the returned
+   task ID with that round. On completion, replace pending with the verdict and grades immediately.
+   Count each completed round once. Start the reviewer as a new `delegate_task` with
+   `role: "review"` and `isolation: "worktree"`:
     - Sol: `{"providerInstanceId": "codex", "model": "gpt-6.2-sol"}`
     - Opus: `{"providerInstanceId": "claudeAgent", "model": "claude-opus-5-5"}`
 
