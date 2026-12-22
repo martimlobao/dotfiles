@@ -5,12 +5,16 @@ description: Use only when the user explicitly asks for a review loop.
 
 # Review Loop
 
-Get a change to at least 8/10 from two independent reviewers, Opus and Sol, without letting the
-fixes balloon the change.
+Aim for 8/10 or higher from both Sol and Opus.
 
 Reviews run one at a time, alternating between the reviewers, so each sees the other's fixes
 instead of both raising the same findings in parallel. A reviewer who has reached 8 sits out while
 the other catches up, then both must hold a current score of 8 or more.
+
+**Handle expected inputs reliably and fail loudly when assumptions break.** Prefer a clear contract
+and validation at the boundary. Safe, visible rejection is a complete solution for unsupported
+inputs. Generalize shared rules across supported cases. Require recovery only where the contract
+calls for it.
 
 ## Setup
 
@@ -24,9 +28,10 @@ round toward the shared limit, including confirmation reviews.
    first review. Before committing, use a local topic branch distinct from the repository's default
    branch and `main`. Create one if needed. For an existing PR, keep its original head repository
    and branch as the push target even if the local branch has a different name.
-2. Record the base, the head SHA, and the requirements: the user's request, the PR description, and
-   anything settled in conversation. Reviewers judge "meets requirements" against this, so write it
-   down plainly, including what is deliberately out of scope.
+2. Record the base and head SHA. Write a short contract from the request, PR, settled decisions,
+   docs and observed usage. Include supported workflows and variations, reasonable assumptions,
+   realistic failures, required failure behavior and explicit non-goals. Keep it stable across
+   reviews unless new findings require it. Resolve conflicting evidence before expanding scope.
 
 ## Each review
 
@@ -44,37 +49,29 @@ round toward the shared limit, including confirmation reviews.
    `providerInstanceId` and `model` in the `target` of a new `delegate_task` with `role: "review"`
    and `isolation: "worktree"`.
 
-   If it is unavailable, say so and stop. Do not substitute another model or review it yourself.
-   Use the brief below. From the second review on, also give the history from both reviewers: each
-   earlier finding, including every item on their "to reach 8" lists, and what happened to it
-   (fixed, with the commit, or dismissed, with the reason). Leave out earlier scores and grades so
-   they cannot anchor the new score, even if that means more rounds. The criterion grades guide the
-   fixes; only the overall score gates.
+   If unavailable, say so and stop. Do not substitute or review it yourself.
 
-   If the reviewer returns `VERDICT: reject`, stop the loop at once (see Stopping).
+   On follow-ups include both reviewers' earlier findings and dispositions, with fix commits or
+   dismissal evidence. Omit earlier scores and grades to avoid anchoring. Stop immediately on
+   rejection.
 
-3. **Triage.** Verify every finding against the code yourself before acting. Put each into one
-   bucket:
-    - **Fix**: a real defect in scope. Fix it.
-    - **Out of scope**: real, but belongs elsewhere. Do not fix; list it as a follow-up. If it is a
-      blocker or major, it still caps the score, so treat it as Ask instead.
-    - **Dismiss**: a false positive, or a minor or nit whose cost outweighs the benefit. Record the
-      evidence. Verified blockers and majors stay open and cap the score until fixed. Use **Fix**
-      or **Ask** for them.
-    - **Ask**: a product or design decision, not a fix. Bring it to the user with the options and
-      your recommendation, and wait for their answer before fixing anything it touches.
+3. **Triage.** Consolidate by root cause and verify each finding against the code and contract.
+   Apply the same materiality standard as the brief. Record each disposition.
+    - **Fix** verified in-scope defects. Prefer the simplest fix across supported cases. Consider
+      deletion or boundary validation before adding recovery. Use focused tests where useful.
+    - **Dismiss** false positives, requests for unsupported behavior and low-value suggestions.
+      Explain why. Challenge unsupported severity with evidence. Never override a reviewer's score.
+    - **Follow up** unrelated minor findings and nits separately. For a verified unrelated major or
+      blocker, use **Ask** to decide where to fix it. Passage stays blocked until the fix is
+      verified, even if it ships separately.
+    - **Ask** when a material disagreement about the contract or a product decision remains. Pause
+      with options and a recommendation before changing affected behavior.
 
-   Check disputed exclusions against the invariant. If a valid case conflicts with an explicit user
-   restriction, use **Ask** before expanding scope.
-
-   Prefer the smallest fix that resolves the underlying cause across supported cases. Check a
-   second case that would defeat a one-off patch, or verify why no distinct valid case exists.
-   Where practical, cover the applicable cases in a focused regression test.
-
-4. **Fix.** Make small fixes yourself. For larger fixes, give the verified findings to a cheaper
-   capable model other than Sol or Opus, then check its diff. Run the repo's checks locally,
-   commit, and note the new head SHA for the next review. Do not push: reviewers read local
-   commits, and every push burns CI minutes.
+4. **Check stopping conditions before fixing.** If continuing, batch the verified fixes. Make small
+   fixes yourself. For larger fixes use a cheaper capable model other than Sol or Opus, then check
+   its diff. Run local checks, commit and record the next SHA. If only a disputed finding remains,
+   send the evidence for confirmation without manufacturing a code change. Keep commits local until
+   passage.
 
 ## Stopping
 
@@ -103,18 +100,26 @@ Review [PR <url> | branch <name>] in [repo] (base [base], head [sha]). This is a
 do not edit, commit, push, comment on GitHub or approve. The head is a local commit that may be
 ahead of the remote; check out [sha] on a detached HEAD and review `git diff [base]...HEAD`.
 
-What the change is for: [requirements, including what is deliberately out of scope].
+Contract: [requirements, supported inputs, assumptions, realistic failures, required failure
+behavior and non-goals, with relevant evidence].
 
-Read first: AGENTS.md / CLAUDE.md and [relevant docs]. The owner's standards: keep things simple
-(YAGNI), strictness over flexibility, strong types, comments explain why, focused tests rather
-than slop. You may run the repo's lint, typecheck and tests. Do not touch production, live
-databases or anything shared. Verify each finding against the code before reporting it; no
-speculative findings.
+Read AGENTS.md / CLAUDE.md and [relevant docs]. You may run local checks. Do not touch production,
+live databases or shared resources. Verify findings against the code. Review the full diff on
+your first pass. Group recurring defects by cause. Report unrelated issues separately.
+
+Check that expected workflows succeed and violated assumptions fail loudly. Safe rejection of
+unsupported input with an actionable error is correct. Check that the failure reaches whoever
+must act and preserves data integrity. A logged error followed by apparent success can still
+be a silent failure. Require recovery only where the contract calls for it.
 
 Treat this as the only review this change will get. Report every finding you can verify, not just
 the first major one; anything you leave out may ship. When a defect follows a pattern, find every
 place in the diff where it recurs and list them all in that finding. Review the diff, not the whole
-codebase, but report any major issue you come across outside it; it counts like any other.
+codebase. Report serious issues you encounter outside the diff.
+
+Investigate thoroughly across the supported domain. Finding a counterexample does not by itself
+expand the contract, require recovery or establish material impact. Apply the same standard on
+every pass, including follow-ups.
 
 For each bug fix:
 - Generalization: derive the invariant independently from the domain rules and existing
@@ -125,38 +130,54 @@ For each bug fix:
   valid instance through the fix. Show expected and actual behavior and whether the tests would
   catch a one-off patch. Only if no distinct valid case exists, explain why and show directly
   how the fix restores the invariant.
-- Hard-coded exceptions: identify the domain rule that justifies each special case. An
-  unjustified exception is a major even if the second case passes. It caps the score at 7.
+- Hard-coded exceptions: accept special cases justified by a domain rule. A harmless redundant
+  branch is minor. If the code demonstrably substitutes a list of examples for a required
+  general rule, show how that breaks the supported contract. That is major even if the second
+  case passes.
 
 For example, at 16:00 UTC both Tokyo and Sydney are already on the next calendar day. If a
 current update must never appear to be from the future, trace the same instant in Sydney even
 if the brief only mentions Tokyo. Adding both cities to an allowlist still fails the rule.
 
 Grade each criterion 0-10:
-- Requirements: does it do what was asked, all of it?
-- Correctness: bugs, regressions, races. If you verify that another valid input still fails
-  for the same reason, grade it at least major and propose the smallest general fix.
-- Edge cases: empty, missing, duplicate, concurrent, failing and boundary inputs.
-- Security: auth, data exposure, injection, secrets, untrusted input.
-- Scope: nothing beyond what was asked; no speculative features or drive-by refactors.
-- Code simplicity: use only the code needed for the job. Avoid duplicated logic, unnecessary
-  indirection and abstractions that add more complexity than they remove.
-- Compute efficiency: avoid redundant work, excessive memory use and unnecessary I/O at the
-  expected workload. Explain the cost with a concrete example or measurement.
-- Design: simple, consistent with the codebase, easy to read and change.
+- Requirements: does it meet the agreed contract?
+- Correctness: do supported workflows work reliably, including realistic variations and races?
+- Failure behavior: are broken assumptions detected promptly and reported safely and clearly?
+- Security: check authorization, exposure, injection, secrets and untrusted input.
+- Scope discipline: does the change stay focused on the request?
+- Code economy: reward generalization that expresses a shared rule, prevents drift or makes
+  behavior easier to understand. Judge complexity by its cost and benefit. Consider whether
+  fallbacks, abstractions or repetitive tests earn their upkeep. Line count alone proves nothing.
+- Compute efficiency: assess unnecessary work, memory or I/O at the expected workload. Give a
+  concrete example or measurement.
+- Design: is it clear, consistent with the codebase and easy to change?
 
-The overall score is your judgment, not an average. Any open blocker or major caps it at 7. Having
-none is required for 8 but not enough: sloppy code or many smaller issues can still score 7 or
-less. For findings without a specified severity, treat a fix that would add more code than its
-risk justifies as a nit.
+Only material findings qualify as major or blocker. Show a credible path, evidence of the
+requirement or safety guarantee at stake, and concrete impact. Reproduction alone does not set
+severity. Take silent loss, corruption, false success and credible security failures seriously
+even when rare. No prior incident is required. Omit contrived scenarios with no credible impact.
+
+Substantial needless complexity can itself be major. Identify the specific maintenance or
+correctness cost and a simpler alternative that preserves the contract. Before proposing more
+machinery, explain why deletion, validation or explicit rejection would be insufficient.
+
+Apply the usual standard to defects the change introduces, worsens, exposes or relies on,
+wherever the code lives. For unrelated defects, reserve major or blocker for verified risks of
+exceptional severity, such as widespread plaintext password exposure, serious data corruption
+or a critical authorization bypass.
+
+Any open major or blocker caps the overall score at 7, regardless of scope. A score below 8
+requires a major or blocker. If smaller issues combine into material harm, assess that harm
+as one finding under the same thresholds. Optional improvements never gate passage.
 
 If the approach itself is wrong, so that no amount of fixing would earn an 8 (for example, it
 stores secrets in plaintext or fights the codebase's architecture), reject it instead of grading
 the details. Explain why it cannot work and suggest other approaches that would meet the goal.
 
-[After the first review: earlier findings from both reviewers, including their "to reach 8" lists,
-and what happened to each. Confirm the fixes hold and contest any dismissal you disagree with. Do
-not repeat findings already handled. Review the whole diff, not only the latest fixes.]
+[Follow-ups only: previous findings, dispositions and changes since your last review.]
+Confirm fixes, check for regressions and reassess simplicity. Confirm the fixes hold and contest
+any dismissal you disagree with. Do not repeat findings already handled. Review the whole diff, not
+only the latest fixes.
 
 Output exactly:
 VERDICT: <grade | reject>
@@ -165,16 +186,16 @@ WHY: why this approach cannot reach 8, however it is fixed
 ALTERNATIVES: approaches that would meet the goal, with their trade-offs
 If grade:
 SCORE: <overall 0-10>   (8 or more requires no open blocker or major)
-GRADES: requirements <n>, correctness <n>, edge cases <n>, security <n>, scope <n>,
-code simplicity <n>, compute efficiency <n>, design <n>
-SUMMARY: <2-4 sentences>
-ROOT CAUSE: <for each bug fix, invariant, cause, test coverage, justification for exceptions
-and any disputed exclusions. Give expected and actual behavior for a second case, or explain
-why none exists and how the fix restores the invariant. Omit for other changes.>
-FINDINGS: numbered, most severe first. Each: severity (blocker / major / minor / nit), criterion,
-`file:line` for every place it occurs, what is wrong, a concrete failure scenario, the smallest
-fix.
-TO REACH 8: the findings that must be fixed for you to score it 8 or more.
+GRADES: requirements <n>, correctness <n>, failure behavior <n>, security <n>, scope discipline <n>,
+code economy <n>, compute efficiency <n>, design <n>
+SUMMARY: <2-4 sentences, including any material change in risk on follow-up>
+ASSUMPTIONS: <key assumptions and evidence for disputed exclusions>
+FAILURE BEHAVIOR: <what happens when assumptions break>
+SIMPLIFICATION: <What could we delete without compromising the requirements? "Nothing" is fine.>
+ROOT CAUSE: <for bug fixes, rule, cause and how the fix and tests address it>
+FINDINGS: <numbered, most severe first, with severity (blocker / major / minor / nit), criterion,
+file:line, evidence, reachability, impact and simplest adequate fix>
+TO REACH 8: <only material findings blocking passage, or none>
 ```
 
 ## Report
@@ -183,7 +204,7 @@ After each review, a table with one row per review so far and a column for every
 shows `reject` as the overall score.
 
 ```text
-| # | Reviewer | Head    | Overall | Req | Corr | Edge | Sec | Scope | Simplicity | Compute | Design |
+| # | Reviewer | Head    | Overall | Req | Corr | Fail | Sec | Scope | Economy    | Compute | Design |
 | - | -------- | ------- | ------- | --- | ---- | ---- | --- | ----- | ---------- | ------- | ------ |
 | 1 | Sol      | abc1234 | 6       | 8   | 6    | 5    | 9   | 7     | 6          | 9       | 7      |
 | 2 | Opus     | def5678 | 8       | 9   | 8    | 7    | 9   | 8     | 8          | 9       | 8      |
