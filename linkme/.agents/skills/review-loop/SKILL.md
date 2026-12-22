@@ -1,9 +1,6 @@
 ---
 name: review-loop
-description: >-
-  Use only when the user explicitly asks for an Opus and Sol review, a review loop, or graded
-  reviews until 8/10. Alternates graded reviews between Sol and Opus (up to 10 by default), triages
-  and fixes findings after each one, and escalates design decisions to the user.
+description: Use only when the user explicitly asks for a review loop.
 ---
 
 # Review Loop
