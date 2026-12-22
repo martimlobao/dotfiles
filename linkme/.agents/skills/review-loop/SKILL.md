@@ -61,8 +61,9 @@ round toward the shared limit, including confirmation reviews.
       deletion or boundary validation before adding recovery. Use focused tests where useful.
     - **Dismiss** false positives, requests for unsupported behavior and low-value suggestions.
       Explain why. Challenge unsupported severity with evidence. Never override a reviewer's score.
-    - **Follow up** unrelated issues separately. They do not gate this change unless it introduces,
-      worsens or depends on them in a way that violates the contract.
+    - **Follow up** unrelated minor findings and nits separately. For a verified unrelated major or
+      blocker, use **Ask** to decide where to fix it. Passage stays blocked until the fix is
+      verified, even if it ships separately.
     - **Ask** when a material disagreement about the contract or a product decision remains. Pause
       with options and a recommendation before changing affected behavior.
 
@@ -114,7 +115,11 @@ be a silent failure. Require recovery only where the contract calls for it.
 Treat this as the only review this change will get. Report every finding you can verify, not just
 the first major one; anything you leave out may ship. When a defect follows a pattern, find every
 place in the diff where it recurs and list them all in that finding. Review the diff, not the whole
-codebase, but report any major issue you come across outside it; it counts like any other.
+codebase. Report serious issues you encounter outside the diff.
+
+Investigate thoroughly across the supported domain. Finding a counterexample does not by itself
+expand the contract, require recovery or establish material impact. Apply the same standard on
+every pass, including follow-ups.
 
 For each bug fix:
 - Generalization: derive the invariant independently from the domain rules and existing
@@ -125,8 +130,10 @@ For each bug fix:
   valid instance through the fix. Show expected and actual behavior and whether the tests would
   catch a one-off patch. Only if no distinct valid case exists, explain why and show directly
   how the fix restores the invariant.
-- Hard-coded exceptions: identify the domain rule that justifies each special case. An
-  unjustified exception is a major even if the second case passes. It caps the score at 7.
+- Hard-coded exceptions: accept special cases justified by a domain rule. A harmless redundant
+  branch is minor. If the code demonstrably substitutes a list of examples for a required
+  general rule, show how that breaks the supported contract. That is major even if the second
+  case passes.
 
 For example, at 16:00 UTC both Tokyo and Sydney are already on the next calendar day. If a
 current update must never appear to be from the future, trace the same instant in Sydney even
@@ -154,9 +161,14 @@ Substantial needless complexity can itself be major. Identify the specific maint
 correctness cost and a simpler alternative that preserves the contract. Before proposing more
 machinery, explain why deletion, validation or explicit rejection would be insufficient.
 
-Use judgment for the overall score. Any open major or blocker caps it at 7. A score below 8
-requires a material finding. If smaller issues combine into material harm, document that harm
-as one finding. Optional improvements never gate passage.
+Apply the usual standard to defects the change introduces, worsens, exposes or relies on,
+wherever the code lives. For unrelated defects, reserve major or blocker for verified risks of
+exceptional severity, such as widespread plaintext password exposure, serious data corruption
+or a critical authorization bypass.
+
+Any open major or blocker caps the overall score at 7, regardless of scope. A score below 8
+requires a major or blocker. If smaller issues combine into material harm, assess that harm
+as one finding under the same thresholds. Optional improvements never gate passage.
 
 If the approach itself is wrong, so that no amount of fixing would earn an 8 (for example, it
 stores secrets in plaintext or fights the codebase's architecture), reject it instead of grading
