@@ -81,16 +81,19 @@ Taste covers UI/UX, code quality, API design, and copy.
 
 | model         | cost efficiency | intelligence | taste |
 | ------------- | --------------- | ------------ | ----- |
-| gpt-6-luna    | 10              | 3            | 2     |
-| gpt-6.1-terra | 6               | 5            | 5     |
-| gpt-6.2-sol   | 5               | 7            | 7     |
-| gpt-6.2-astra | 2               | 9            | 8     |
-| sonnet-5.5    | 9               | 4            | 5     |
-| opus-5.5      | 8               | 8            | 8     |
+| gpt-6-luna    | 10              | 2            | 2     |
+| gpt-6.1-terra | 8               | 4            | 5     |
+| gpt-6.2-sol   | 7               | 7            | 7     |
+| gpt-6.3-astra | 6               | 9            | 8     |
+| sonnet-5.6    | 9               | 4            | 5     |
+| opus-5.6      | 7               | 9            | 9     |
 | fable-5.2     | 3               | 9            | 10    |
 
 How to apply:
 
+- Always use the latest available version of each model class, even when these instructions name an
+  older version. For example, if Opus 4.2 is the latest available, use it wherever these
+  instructions mention Opus 4.1.
 - These are defaults, not limits. You have standing permission to override them: if a cheaper
   model's output doesn't meet the bar, rerun or redo the work with a smarter model without asking.
   Judge the output, not the price tag. Escalating costs less than shipping mediocre work.
