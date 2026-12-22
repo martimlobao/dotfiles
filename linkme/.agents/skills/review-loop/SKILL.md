@@ -1,15 +1,16 @@
 ---
 name: review-loop
-description: >-
-  Use only when the user explicitly asks for an Opus and Sol review, a review loop, or graded
-  reviews until 8/10. Runs one review at a time (10 by default). Once a reviewer scores 8 or
-  higher, only the other reviewer may review until both have scored at least 8.
+description: Use only when the user explicitly asks for a review loop.
 ---
 
 # Review Loop
 
-**Never ask a reviewer whose latest score is 8 or higher to review again while the other reviewer
-is unscored or below 8.** This holds even after major fixes or a change of head.
+Get a change to at least 8/10 from two independent reviewers, Opus and Sol, without letting the
+fixes balloon the change.
+
+Reviews run one at a time, alternating between the reviewers, so each sees the other's fixes
+instead of both raising the same findings in parallel. A reviewer who has reached 8 sits out while
+the other catches up, then both must hold a current score of 8 or more.
 
 ## Setup
 
@@ -29,29 +30,17 @@ round toward the shared limit, including confirmation reviews.
 
 ## Each review
 
-After a context reset, reconcile the table with the delegation history before picking anyone. If a
-review is running, wait for it. If it finished, record any missing result in its original round and
-resume triage or stopping. Never launch a replacement just because a row is missing.
+1. **Pick the reviewer.** Track each reviewer's latest score and the head it was given on. A
+   reviewer with no score yet counts as below 8. A score stays current while every commit since its
+   head only fixes minor findings or nits; any larger change makes it stale.
+    - Both at 8 or more and current: passed. Stop looping.
+    - Both at 8 or more, but one is stale: ask that one again, to confirm the later fixes.
+    - Exactly one below 8: ask that one again. The other sits out until it is needed for the final
+      confirmation.
+    - Both below 8: ask whoever did not review last. Sol goes first.
 
-1. **Pick the reviewer before every delegation.** Read the last Overall entry for each reviewer
-   from the full review table, including after a context reset. Keep each score and its reviewed
-   head across commits. Apply the first matching rule:
-    - **Both latest scores are below 8** (missing scores count as below 8). Start with Sol, then
-      alternate.
-    - **Exactly one latest score is 8 or higher.** Send every round to the other reviewer, even
-      consecutive rounds. Skip all freshness checks.
-    - **Both latest scores are at least 8.** Only now check freshness. A score stays current if
-      every intervening commit only fixed minor findings or nits. If both are current, stop.
-      Otherwise ask the reviewer with the oldest stale score to confirm. If they drop below 8, keep
-      sending them every round until they recover or the loop stops.
-
-   For example, Sol 7 → Opus 8 → Sol 7 → **Sol again**. Even if Sol's fixes made Opus's score
-   stale, Opus can only confirm after Sol scores at least 8. The same rule applies in reverse.
-
-2. **Review.** Record the round, reviewer and head as pending before dispatch. Save the returned
-   task ID with that round. On completion, replace pending with the verdict and grades immediately.
-   Count each completed round once. Start the reviewer as a new `delegate_task` with
-   `role: "review"` and `isolation: "worktree"`:
+2. **Review.** Start the reviewer as a new `delegate_task` with `role: "review"` and
+   `isolation: "worktree"`:
     - Sol: `{"providerInstanceId": "codex", "model": "gpt-6.2-sol"}`
     - Opus: `{"providerInstanceId": "claudeAgent", "model": "claude-opus-5-5"}`
 
@@ -199,10 +188,6 @@ shows `reject` as the overall score.
 | 1 | Sol      | abc1234 | 6       | 8   | 6    | 5    | 9   | 7     | 6          | 9       | 7      |
 | 2 | Opus     | def5678 | 8       | 9   | 8    | 7    | 9   | 8     | 8          | 9       | 8      |
 ```
-
-Before dispatching another review, append the decision to the table in a separate line. For
-example, “Sol 7, Opus 8 → Sol again” or “Sol 8, Opus 8 → Opus to confirm major fixes since
-def5678”. Keep scores out of the reviewer brief.
 
 When the loop ends:
 
