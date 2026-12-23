@@ -5,6 +5,7 @@ root=$(realpath "${DOTPATH:-$(dirname "$(realpath "$0")")/../}")
 
 # Source the bash_traceback.sh file
 source "${root}/bash_traceback.sh"
+source "${root}/scripts/op.sh"
 
 ###############################################################################
 # Local settings and variables                                                #
@@ -199,3 +200,18 @@ set_computer_name() {
 }
 
 set_computer_name
+
+# 1Password service account for agents
+echo -e "\n🔐 \033[1;35mSetting up a 1Password service account for agents...\033[0m"
+# op unlocks with Touch ID here, which an agent can't answer, so agents get the same read-only
+# account on Dev as hosts do (see .zshenv). Your own shells keep the app, since the account can't
+# read Private.
+token=$(service_account_token "$(scutil --get ComputerName)")
+mkdir -p "${HOME}/.config/op"
+# op refuses a config folder others can read.
+chmod 700 "${HOME}/.config/op"
+(
+	umask 077
+	printf '%s\n' "${token}" >"${HOME}/.config/op/service-account-token"
+)
+echo -e "✅ \033[1;32mAgents on this Mac can read the Dev vault.\033[0m"
