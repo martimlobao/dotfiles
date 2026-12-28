@@ -24,6 +24,25 @@ I wanted to share some of my preferences here so we can be more aligned as we wo
   case, etc.
 - Keep comments up to date! When making changes, it's important to keep things in sync.
 
+### Coding preferences (Software design)
+
+- Aim for high cohesion and low coupling. Keep things that change together close together. Things
+  that change for different reasons should be able to change independently.
+- Separate concerns. Keep business logic independent of presentation, persistence, transport and
+  infrastructure. Prefer pure functions where practical and isolate side effects.
+- Give each component a clear responsibility. Make dependencies explicit, keep interfaces small and
+  expose as little implementation detail as possible.
+- Separate creation from use. Inject dependencies where useful. Prefer composition over inheritance
+  and simple functions over unnecessary classes.
+- Make invalid states unrepresentable where practical. Give mutable state a clear owner and enforce
+  invariants where that state is owned.
+- DRY applies to knowledge. Two pieces of code that look alike may represent different rules. A
+  little duplication is cheaper than the wrong abstraction.
+- Follow SOLID pragmatically. Where behavior already varies, aim to make adding another variation a
+  local change. Don't build extension points for hypothetical requirements.
+- Good design should make code easier to understand, test and change. If applying a principle makes
+  all three harder, reconsider the design.
+
 ### Coding preferences (Python focused)
 
 - Untyped code and freeform strings are bad. Constraints are good. Loose dictionary objects are
