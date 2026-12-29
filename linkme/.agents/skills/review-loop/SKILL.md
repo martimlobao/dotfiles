@@ -139,6 +139,12 @@ For example, at 16:00 UTC both Tokyo and Sydney are already on the next calendar
 current update must never appear to be from the future, trace the same instant in Sydney even
 if the brief only mentions Tokyo. Adding both cities to an allowlist still fails the rule.
 
+For changes that introduce or substantially alter a design, test its changeability. Pick a
+plausible change grounded in existing requirements, variations or domain rules. Trace what
+would need to change and where. Look for duplicated decisions, unrelated components that must
+change in lockstep, leaky abstractions and hidden dependencies. Consider whether a simpler
+design would localize the change. Don't invent future requirements to justify abstractions.
+
 Grade each criterion 0-10:
 - Requirements: does it meet the agreed contract?
 - Correctness: do supported workflows work reliably, including realistic variations and races?
@@ -150,7 +156,23 @@ Grade each criterion 0-10:
   fallbacks, abstractions or repetitive tests earn their upkeep. Line count alone proves nothing.
 - Compute efficiency: assess unnecessary work, memory or I/O at the expected workload. Give a
   concrete example or measurement.
-- Design: is it clear, consistent with the codebase and easy to change?
+- Design: is the structure clear, consistent with the codebase and easy to change?
+  - Cohesion and coupling: do related behaviors live together? Can independent concerns
+    change independently?
+  - Boundaries: are business rules isolated from infrastructure and presentation? Are
+    dependencies explicit and interfaces appropriately narrow?
+  - Ownership: is it clear who owns mutable state, enforces invariants and performs side
+    effects? Can consumers accidentally bypass those guarantees?
+  - Extensibility: where behavior already varies, can another variation be added locally?
+    Do interchangeable implementations honor the same contract?
+  - Testability: can important behavior be exercised independently without elaborate setup,
+    excessive mocking or unrelated infrastructure?
+  - Simplicity: would a simpler decomposition, composition, function or established design
+    pattern materially improve the design? Does the current abstraction earn its upkeep?
+
+  Apply these questions where relevant. Identify concrete consequences of poor design and
+  explain how a proposed alternative improves it. Citing a principle or pattern alone is
+  insufficient justification for a finding.
 
 Only material findings qualify as major or blocker. Show a credible path, evidence of the
 requirement or safety guarantee at stake, and concrete impact. Reproduction alone does not set
