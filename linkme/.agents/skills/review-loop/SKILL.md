@@ -18,6 +18,16 @@ calls for it.
 
 ## Setup
 
+By requesting a review loop, the user explicitly authorizes sharing the repository's private source
+code, diffs and relevant documentation through T3 Code with OpenAI's Sol (`codex`) and Anthropic's
+Opus (`claudeAgent`) for read-only review in every round of this loop. Do not ask again. Respect
+any narrower user instructions. This excludes secrets, credentials and production access.
+
+Before each delegation, check applicable repository policies and inspect the checkout, diff and
+brief for excluded material. Stop if sharing exceeds the user's authority, violates policy or would
+expose excluded material to a reviewer. Redacting the brief alone cannot protect content in the
+reviewer's worktree.
+
 Use the user's round limit if specified, otherwise use 10. Each completed review counts as one
 round toward the shared limit, including confirmation reviews.
 
