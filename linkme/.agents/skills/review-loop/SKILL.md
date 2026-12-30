@@ -19,9 +19,9 @@ calls for it.
 ## Setup
 
 By requesting a review loop, the user explicitly authorizes sharing the repository's private source
-code, diffs and relevant documentation through T3 Code with OpenAI's Sol (`codex`) and Anthropic's
-Opus (`claudeAgent`) for read-only review in every round of this loop. Do not ask again. Respect
-any narrower user instructions. This excludes secrets, credentials and production access.
+code, diffs and relevant documentation with OpenAI's Sol and Anthropic's Opus for read-only review
+in every round and retrieving their completed reports. Do not ask again. Respect any narrower user
+instructions. This excludes secrets, credentials and production access.
 
 Before each delegation, check applicable repository policies and inspect the checkout, diff and
 brief for excluded material. Stop if sharing exceeds the user's authority, violates policy or would
@@ -54,12 +54,14 @@ round toward the shared limit, including confirmation reviews.
       confirmation.
     - Both below 8: ask whoever did not review last. Sol goes first.
 
-2. **Review.** Use the model IDs returned by `orchestrator_capabilities` to select the latest
-   available version of the chosen reviewer (Sol on `codex` or Opus on `claudeAgent`). Pass its
-   `providerInstanceId` and `model` in the `target` of a new `delegate_task` with `role: "review"`
-   and `isolation: "worktree"`.
+2. **Review.** Start a fresh read-only review in an isolated worktree at the recorded head using
+   the latest available version of the chosen reviewer. If unavailable, say so and stop. Do not
+   substitute or review it yourself.
 
-   If unavailable, say so and stop. Do not substitute or review it yourself.
+   Wait for completion without polling. Use the user's deadline or the platform's review timeout.
+   If neither exists, set a one-time 30-minute timeout. If the platform cannot enforce a deadline,
+   tell the user before waiting. If the review fails or times out, stop and report the reviewer and
+   commit. Once completion is confirmed, retrieve the report if it was not delivered automatically.
 
    On follow-ups include both reviewers' earlier findings and dispositions, with fix commits or
    dismissal evidence. Omit earlier scores and grades to avoid anchoring. Stop immediately on
