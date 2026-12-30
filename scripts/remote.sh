@@ -7,6 +7,7 @@ root=$(realpath "${DOTPATH:-$(dirname "$(realpath "$0")")/../}")
 
 # Source the bash_traceback.sh file
 source "${root}/bash_traceback.sh"
+source "${root}/scripts/op.sh"
 # Every secret is piped from op or gh to the host, so a failed read must fail the pipeline.
 set -o pipefail
 
@@ -18,6 +19,7 @@ set -o pipefail
 # each secret and sends it over SSH:
 # - the host's own SSH key, which GitHub accepts for pushing and for signed commits
 # - the git identity from 1Password
+# - a token for a read-only 1Password service account on the Dev vault, so `op run` works there
 # - a GitHub CLI login, from one token shared by every host
 # Rerunning is safe, and after reinstalling a host it gets the same key and token back.
 
@@ -49,31 +51,6 @@ remote() {
 	printf -v command '%q ' "$@"
 	# shellcheck disable=SC2029 # Expanding here is the point: command is already quoted.
 	ssh "${host}" "${command}"
-}
-
-# Whether a 1Password item or vault exists (e.g. `op_exists item get X --vault Private`). Any error
-# other than "not found" stops the run, so a network blip can't pass for a missing item and create
-# a duplicate.
-op_exists() {
-	local error
-	if error=$(op "$@" 2>&1 >/dev/null); then
-		return 0
-	fi
-	if [[ ${error} == *"isn't a"* ]]; then
-		return 1
-	fi
-	echo "${error}" >&2
-	exit 1
-}
-
-# Saves a token in Private. It's passed through the environment and piped as a template, so it never
-# appears in a process listing.
-save_token() {
-	TOKEN="$2" jq -n --arg title "$1" '{
-		title: $title,
-		category: "API_CREDENTIAL",
-		fields: [{id: "credential", type: "CONCEALED", label: "credential", value: env.TOKEN}]
-	}' | op item create --vault Private - >/dev/null
 }
 
 ###############################################################################
@@ -179,6 +156,42 @@ remote sh -c '
 	done
 '
 echo -e "✅ \033[1;32m${host} commits as you, signed with its key.\033[0m"
+
+###############################################################################
+# 1Password service account                                                   #
+###############################################################################
+echo -e "\n🔐 \033[1;35mSetting up ${host}'s 1Password service account...\033[0m"
+token=$(service_account_token "${host}")
+
+# Shells read the token from ~/.config/op (see .zshenv), and the T3 Code service from its
+# service.env, whose values are literal.
+printf '%s\n' "${token}" | remote sh -c '
+	set -e
+	umask 077
+	mkdir -p ~/.config/op ~/.t3
+	# op refuses a config folder others can read, and an older one may predate this umask.
+	chmod 700 ~/.config/op
+	# New files replace the old ones, so they get umask 077 even if the old ones were readable.
+	token=$(cat)
+	printf "%s\n" "${token}" >~/.config/op/service-account-token.tmp
+	mv ~/.config/op/service-account-token.tmp ~/.config/op/service-account-token
+	touch ~/.t3/service.env
+	{
+		grep -v "^OP_SERVICE_ACCOUNT_TOKEN=" ~/.t3/service.env || true
+		printf "OP_SERVICE_ACCOUNT_TOKEN=%s\n" "${token}"
+	} >~/.t3/service.env.tmp
+	# The running service only reads service.env when it starts, and restarting it stops the agents
+	# running there, so it only restarts when the token changed.
+	if cmp -s ~/.t3/service.env.tmp ~/.t3/service.env; then
+		rm ~/.t3/service.env.tmp
+	else
+		mv ~/.t3/service.env.tmp ~/.t3/service.env
+		if systemctl --user cat t3code.service >/dev/null 2>&1; then
+			systemctl --user try-restart t3code.service
+		fi
+	fi
+'
+echo -e "✅ \033[1;32m${host} can read the Dev vault.\033[0m"
 
 ###############################################################################
 # GitHub CLI                                                                  #
