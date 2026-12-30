@@ -58,8 +58,10 @@ round toward the shared limit, including confirmation reviews.
    the latest available version of the chosen reviewer. If unavailable, say so and stop. Do not
    substitute or review it yourself.
 
-   Wait for the review to finish. Once completion is confirmed, retrieve the report if it was not
-   delivered automatically. Do not poll a running review.
+   Wait for completion without polling. Use the user's deadline or the platform's review timeout.
+   If neither exists, set a one-time 30-minute timeout. If the platform cannot enforce a deadline,
+   tell the user before waiting. If the review fails or times out, stop and report the reviewer and
+   commit. Once completion is confirmed, retrieve the report if it was not delivered automatically.
 
    On follow-ups include both reviewers' earlier findings and dispositions, with fix commits or
    dismissal evidence. Omit earlier scores and grades to avoid anchoring. Stop immediately on
